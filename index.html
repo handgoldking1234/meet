@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>나어때? 프로토타입</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 동네 앱처럼 쉽고 다정하게, 설명보다 버튼 하나가 먼저
+   IDEA: 당근식 목록 + 떠 있는 "+ 방 만들기" 버튼, 모든 입력은 아래에서 올라오는 시트
+   PICTURE: 실제로 눌러 쓰는 휴대폰 앱 화면 그 자체
+   COLOUR/TYPE: 흰 바탕, 핑크 #DB1A6E 한 가지 강조, Noto Sans KR 굵게
+   LAYOUT: 상단바-목록-하단 탭 4개, 폭 440px 앱 프레임 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121214);--ink:light-dark(#1a1a1c,#f2f2f4);--sub:light-dark(#62626a,#a8a8b0);--line:light-dark(#ececef,#2a2a2e);--soft:light-dark(#f3f3f5,#1f1f23);--pk:#DB1A6E;--pks:light-dark(#fde7f0,#3a1526);--out:light-dark(#e9e9ee,#060607)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--out);color:var(--ink);font:16px/1.5 'Noto Sans KR',system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;touch-action:manipulation}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--pk);outline-offset:2px}
+svg.lucide{width:22px;height:22px;stroke-width:2}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{position:relative;max-width:440px;height:100dvh;margin:0 auto;background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
+@media(min-width:600px){.app{height:min(900px,96dvh);margin-top:2dvh;border-radius:28px;box-shadow:0 20px 60px #0002}}
+.top{display:flex;align-items:center;gap:4px;padding:10px 8px 10px 18px;min-height:56px}
+.top h1{font-size:20px;font-weight:900;margin:0;flex:1;display:flex;align-items:center;gap:4px}
+.ib{width:44px;height:44px;border-radius:22px;display:grid;place-items:center}.ib:hover{background:var(--soft)}
+.main{flex:1;overflow-y:auto}
+.chips{display:flex;gap:8px;padding:4px 16px 12px;overflow-x:auto;scrollbar-width:none}
+.chip{flex:none;height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--line);font-size:14px;font-weight:500;white-space:nowrap}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.row{display:flex;gap:14px;padding:16px;border-bottom:1px solid var(--line);width:100%;text-align:left;align-items:flex-start}
+.row:hover{background:var(--soft)}
+.thumb{width:96px;height:96px;border-radius:10px;flex:none;display:grid;place-items:center;color:#fff;font-weight:900;font-size:26px;position:relative}
+.thumb small{position:absolute;bottom:6px;left:6px;font-size:11px;background:#0006;padding:1px 6px;border-radius:6px;font-weight:700}
+.rt{font-size:16px;font-weight:500;margin:0 0 2px}.meta{font-size:13px;color:var(--sub)}
+.badge{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;background:var(--soft);margin-top:6px;margin-right:4px}
+.badge.pk{background:var(--pks);color:var(--pk)}.badge svg{width:13px;height:13px}
+.fab{position:absolute;right:16px;bottom:86px;height:52px;padding:0 20px 0 16px;border-radius:26px;background:var(--pk);color:#fff;font-weight:700;display:flex;align-items:center;gap:6px;box-shadow:0 6px 18px #db1a6e55;z-index:5}
+.tabs{display:flex;border-top:1px solid var(--line);padding:6px 0 max(10px,env(safe-area-inset-bottom));background:var(--bg)}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--sub);padding:4px 0;min-height:52px;position:relative}
+.tab.on{color:var(--ink);font-weight:700}.tab .dot{position:absolute;top:2px;left:55%;min-width:16px;height:16px;border-radius:8px;background:var(--pk);color:#fff;font-size:10px;display:grid;place-items:center;padding:0 4px}
+.empty{padding:64px 24px;text-align:center;color:var(--sub);font-size:15px}
+.empty svg{width:48px;height:48px;stroke-width:1.5;margin-bottom:8px}
+</style>
+<div class="app" id="app">
+  <div id="view" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>
+  <nav class="tabs" id="tabs"></nav>
+</div>
+
+<style>
+.page{position:absolute;inset:0;background:var(--bg);z-index:10;display:flex;flex-direction:column;animation:slide .22s ease-out}
+@keyframes slide{from{transform:translateX(30px);opacity:.4}}
+.pbody{flex:1;overflow-y:auto;padding:4px 18px 24px;display:flex;flex-direction:column;gap:20px}
+.lbl{font-size:14px;font-weight:700;display:flex;flex-direction:column;gap:8px}
+.inp{height:52px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 14px;font-size:16px;width:100%}
+.inp:focus{border-color:var(--ink);outline:none}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.seg.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.seg button{height:48px;border-radius:10px;border:1px solid var(--line);font-weight:500}
+.seg button.on{border:2px solid var(--pk);color:var(--pk);font-weight:900;background:var(--pks)}
+.cta{height:54px;border-radius:10px;background:var(--pk);color:#fff;font-weight:700;font-size:17px;width:100%;display:flex;align-items:center;justify-content:center;gap:8px}
+.cta{flex-shrink:0;height:56px;font-size:15px;font-weight:700}.cta svg.lucide{width:18px;height:18px}
+.cta.ghost{border:1px solid var(--line)}
+.main>*,.pbody>*{flex-shrink:0}
+.cta:disabled{background:var(--soft);color:var(--sub);cursor:not-allowed}
+.cta.ghost{background:var(--soft);color:var(--ink)}
+.foot{padding:12px 18px max(14px,env(safe-area-inset-bottom));border-top:1px solid var(--line);display:flex;gap:8px}
+.note{display:flex;gap:10px;padding:14px;border-radius:10px;background:var(--soft);font-size:13px;color:var(--sub);line-height:1.55}.note svg{flex:none;color:var(--pk);width:20px;height:20px}
+.av{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-weight:900}
+.av.lg{width:84px;height:84px;font-size:32px}.av.wait{background:none;border:2px dashed var(--line);color:var(--sub)}
+.sample{font-size:12px;color:var(--sub);padding:6px 16px 0}
+</style>
+
+<style>
+.dim{position:absolute;inset:0;background:#0007;z-index:20;animation:fade .2s}
+@keyframes fade{from{opacity:0}}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--bg);border-radius:20px 20px 0 0;z-index:21;padding:10px 20px max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px;animation:up .25s ease-out;max-height:90%;overflow-y:auto}
+@keyframes up{from{transform:translateY(100%)}}
+.grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto}
+.sheet h2{font-size:20px;font-weight:900;margin:0}
+.pin{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.pin span{height:60px;border-radius:12px;background:var(--soft);display:grid;place-items:center;font-size:26px;font-weight:900}
+.pin span.f{border:2px solid var(--ink)}
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pad button{height:54px;border-radius:10px;font-size:22px;font-weight:500}.pad button:hover{background:var(--soft)}
+.err{color:var(--pk);font-size:13px;font-weight:700;min-height:20px;margin:-6px 0 0}
+.toast{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:22px;font-size:14px;z-index:40;white-space:nowrap;animation:fade .2s}
+.pick{display:flex;align-items:center;gap:14px;padding:12px;border-radius:14px;border:2px solid var(--line);width:100%;text-align:left}
+.pick.on{border-color:var(--pk);background:var(--pks)}
+.ck{width:28px;height:28px;border-radius:14px;border:2px solid var(--line);display:grid;place-items:center;flex:none;color:#fff}.pick.on .ck{background:var(--pk);border-color:var(--pk)}
+.ck svg{width:16px;height:16px;stroke-width:3}
+.hearts{display:flex;align-items:center;justify-content:center;gap:12px}
+.beat{color:var(--pk);animation:beat 1s ease-in-out infinite}.beat svg{width:40px;height:40px;fill:var(--pk)}
+@keyframes beat{50%{transform:scale(1.2)}}
+.bar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;background:var(--pk);transition:width .4s}
+.msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px}
+.b{max-width:75%;padding:10px 14px;border-radius:18px;font-size:15px;background:var(--soft);align-self:flex-start;overflow-wrap:anywhere}
+.b.me{background:var(--pk);color:#fff;align-self:flex-end}
+.sys{align-self:center;font-size:12px;color:var(--sub);background:var(--soft);padding:4px 12px;border-radius:12px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.step{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:10px;padding:4px}
+.step b{font-size:20px;font-weight:900}.step .ib{width:40px;height:40px;background:var(--soft)}.step .ib:disabled{opacity:.35;cursor:not-allowed}
+.cap{font-size:12px;color:var(--sub);font-weight:500}
+.tog{display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:500;padding:4px 0;width:100%}
+.sw{width:46px;height:28px;border-radius:14px;background:var(--line);position:relative;transition:background .2s}.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:11px;background:#fff;transition:left .2s;box-shadow:0 1px 3px #0003}
+.sw.on{background:var(--pk)}.sw.on::after{left:21px}
+.seg button:disabled{opacity:.45;cursor:not-allowed;text-decoration:line-through}
+.placelist button{display:flex;align-items:center;gap:10px;width:100%;padding:14px 4px;border-bottom:1px solid var(--line);font-size:16px;text-align:left}
+.placelist button.on{color:var(--pk);font-weight:700}
+.vb{display:inline-flex;align-items:center;gap:2px;font-size:11px;font-weight:700;color:#0a8a5f;background:light-dark(#e6f6ef,#123327);padding:1px 6px;border-radius:6px;margin-left:4px;vertical-align:1px}.vb svg{width:12px;height:12px}.vb.face{color:#3d5afe;background:light-dark(#eceffe,#1b2148)}
+.vcard{display:flex;gap:8px}.vcard button{flex:1;border:1px solid var(--line);border-radius:14px;padding:12px;text-align:left;display:flex;flex-direction:column;gap:4px;font-size:13px}.vcard button.ok{border-color:#0a8a5f}
+.ra{position:absolute;inset:0;z-index:12;background:var(--bg);display:flex;flex-direction:column;animation:slide .22s ease-out;--dk:light-dark(#212124,#f2f3f6);--dkt:light-dark(#fff,#212124);--bd:light-dark(#dcdee3,#3a3b40);--lk:light-dark(#f2f3f6,#232428);--lkt:light-dark(#adb1ba,#6b6e75);--lb:light-dark(#4d5159,#b8bcc4)}
+.ra .rb{flex:1;overflow-y:auto;padding:12px 24px 28px;display:flex;flex-direction:column;gap:22px}
+.ra h1{margin:4px 0 8px;font-size:24px;font-weight:800;line-height:1.38;letter-spacing:-.4px;white-space:pre-line}
+.ra label,.ra .fl{display:flex;flex-direction:column;gap:8px;font-size:14px;font-weight:600;color:var(--lb)}
+.ra .in{height:52px;border:1px solid var(--bd);border-radius:6px;padding:0 16px;font-size:16px;background:var(--bg);color:var(--ink);width:100%;display:flex;align-items:center;gap:8px}
+.ra input.in:focus,.ra select.in:focus,.ra .in:focus-within{outline:none;border-color:var(--dk)}
+.ra .in.lock{background:var(--lk);color:var(--lkt);border-color:var(--lk)}
+.ra select.in{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--lb) 50%),linear-gradient(135deg,var(--lb) 50%,transparent 50%);background-position:calc(100% - 22px) 23px,calc(100% - 16px) 23px;background-size:6px 6px;background-repeat:no-repeat}
+.ra .in input{border:0;outline:0;background:none;font-size:16px;min-width:0;color:var(--ink);height:100%}
+.ra .dots{display:flex;gap:7px}.ra .dots i{width:9px;height:9px;border-radius:50%;background:var(--ink)}
+.ra .go{height:52px;border-radius:6px;background:var(--dk);color:var(--dkt);font-size:16px;font-weight:700;width:100%}
+.ra .go:disabled{background:var(--lk);color:var(--lkt);cursor:not-allowed}
+.ra .help{align-self:center;font-size:13px;color:var(--lb);text-decoration:underline;text-underline-offset:3px;padding:8px}
+.ra .er{color:#e5383b;font-size:13px;font-weight:600;margin:-12px 0 0;min-height:18px}
+.ra .tm{font-variant-numeric:tabular-nums;font-size:15px;color:var(--ink);flex:none}.ra .tm.out{color:#e5383b}
+.brand{font-size:24px;font-weight:900;color:var(--pk);letter-spacing:-.5px}
+.tmp{display:inline-flex;align-items:center;gap:2px;font-weight:700;font-size:12px;white-space:nowrap}
+.tcard{border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.tbar{height:10px;border-radius:5px;background:var(--soft);overflow:hidden}.tbar i{display:block;height:100%;border-radius:5px}
+.rate{border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.rate .seg{grid-template-columns:repeat(3,minmax(0,1fr))}.rate .seg button{height:42px;font-size:14px}
+.rate .seg button.bad.on{border-color:#5b6bd6;color:#4153c4;background:light-dark(#eef0ff,#1d2140)}
+.hb{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;border:1px solid var(--line);flex:none}
+.hb.on{background:var(--pk);border-color:var(--pk);color:#fff}.hb.on svg{fill:#fff}
+.rk{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.rk:hover{background:var(--soft)}
+.rk .no{width:26px;text-align:center;font-weight:900;font-size:16px;color:var(--sub)}
+.pod{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:8px 16px 16px;align-items:end}
+.pod div{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;font-size:13px}
+.pod .st{width:100%;border-radius:12px 12px 0 0;background:var(--pks);color:var(--pk);font-weight:900;font-size:22px;display:grid;place-items:center}
+.rules li{margin-bottom:8px;font-size:14px;line-height:1.5}.rules b{color:var(--pk)}
+.prof{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 0 4px;text-align:center}
+.pav{width:120px;height:120px;border-radius:44px;overflow:hidden;background:var(--pk);color:#fff;font-size:46px;font-weight:900;display:grid;place-items:center;position:relative;padding:0}
+.pav img,.pgrid img{width:100%;height:100%;object-fit:cover;display:block}
+.pav em{position:absolute;left:8px;bottom:8px;font-style:normal;font-size:12px;font-weight:700;background:#000a;color:#fff;padding:1px 7px;border-radius:9px}
+.cam{position:absolute;top:96px;left:calc(50% + 34px);width:40px;height:40px;border-radius:20px;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;box-shadow:0 2px 8px #0002}
+.cam svg{width:20px;height:20px}
+.pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pgrid button{aspect-ratio:1;border-radius:12px;overflow:hidden;position:relative;padding:0;background:var(--soft)}
+.pgrid .rep{position:absolute;left:6px;top:6px;font-style:normal;font-size:11px;font-weight:700;background:var(--pk);color:#fff;padding:1px 7px;border-radius:8px}
+.pgrid .add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;color:var(--sub);border:1.5px dashed var(--line);background:none}
+.viewer{position:absolute;inset:0;background:#000;z-index:30;display:flex;flex-direction:column;color:#fff;animation:fade .2s}
+.viewer header{display:flex;align-items:center;gap:4px;padding:10px 8px;min-height:56px}
+.viewer .ib{color:#fff}.viewer .ib:hover{background:#ffffff1f}
+.track{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.track::-webkit-scrollbar{display:none}
+.track figure{flex:0 0 100%;min-width:0;margin:0;scroll-snap-align:center;display:grid;place-items:center}
+.track img{max-width:100%;max-height:100%;object-fit:contain}
+.vnav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:22px;background:#0006;color:#fff;display:grid;place-items:center}
+.dots{display:flex;justify-content:center;gap:6px;padding:10px 0}.dots i{width:7px;height:7px;border-radius:4px;background:#ffffff55}.dots i.on{background:#fff;width:18px}
+.vfoot{display:flex;gap:8px;padding:10px 16px max(16px,env(safe-area-inset-bottom))}
+.vfoot button{flex:1;height:48px;border-radius:12px;background:#ffffff1f;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px}
+.vfoot button:disabled{opacity:.4}
+</style>
+
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ic = (n, extra = '') => `<i data-lucide="${n}" ${extra}></i>`;
+const icons = () => { try { window.lucide && lucide.createIcons(); } catch (e) {} };
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+const COLORS = ['#DB1A6E', '#3D5AFE', '#00897B', '#6D4C41', '#5E35B1', '#F4511E', '#1E88E5', '#8E24AA'];
+const MEN = ['산책하는곰', '야구보는남자', '새벽러너', '기타치는형', '라면장인', '캠핑가는남자', '헬스하는곰', '드립커피'];
+const WOMEN = ['라떼한잔', '고양이집사', '여름바다', '책읽는밤', '딸기우유', '필라테스', '빵순이', '노을산책'];
+const INTRO = ['주말엔 한강 러닝', '맛집 지도 있어요', '노래방 18번 있음', '여행 계획 담당', '커피 없인 못 살아요'];
+const PLACES = ['홍대입구역', '강남역', '성수역', '건대입구역', '신촌역', '판교역', '잠실역', '서면역'];
+const AGE_PRESET = [['20대 초반', 20, 24], ['20대 중반', 24, 28], ['20대 후반', 27, 30], ['30대 초반', 30, 34], ['30대', 30, 39], ['나이 무관', 19, 99]];
+const MAXN = 8;
+const ageTxt = (a, b) => b >= 99 ? (a <= 19 ? '나이 무관' : `${a}세 이상`) : `${a}~${b}세`;
+
+const S = {
+  tab: 'home', filter: '전체', place: '전체 지역', page: null, sheet: null,
+  me: store.get('mt-me', { nick: '', gender: '', age: '' }),
+  rooms: [
+    { id: 1, open: true, half: 'F', code: 'H3F8', title: '금요일 술 한잔해요', place: '홍대입구역', m: 3, w: 3, nm: 0, nw: 3, a1: 24, a2: 29, time: '3분 전', c: 0 },
+    { id: 2, open: true, half: null, code: 'B3M9', title: '동아리 연합 과팅', place: '신촌역', m: 4, w: 4, nm: 3, nw: 2, a1: 20, a2: 24, time: '12분 전', c: 1 },
+    { id: 3, open: true, half: null, code: 'W5T1', title: '와인바에서 소소하게', place: '성수역', m: 1, w: 1, nm: 0, nw: 1, a1: 28, a2: 34, time: '28분 전', c: 4 },
+    { id: 4, open: true, half: 'M', code: 'P8L4', title: '퇴근 후 보드게임', place: '판교역', m: 3, w: 2, nm: 3, nw: 0, a1: 30, a2: 39, time: '1시간 전', c: 2 },
+    { id: 5, open: true, half: null, code: 'R2D6', title: '방탈출 같이 가요', place: '홍대입구역', m: 2, w: 2, nm: 1, nw: 1, a1: 19, a2: 99, time: '2시간 전', c: 5 },
+    { id: 6, open: false, half: null, code: 'K7Q2', pw: '1234', title: '우리끼리 3:3', place: '홍대입구역', m: 3, w: 3, nm: 2, nw: 2, a1: 24, a2: 29, time: '5분 전', c: 3 }
+  ],
+  history: store.get('mt-history', []),
+  chats: store.get('mt-chats', []),
+  unread: 0
+};
+const save = () => { store.set('mt-tlog', S.tlog.slice(0, 20)); store.set('mt-given', S.given); store.set('mt-me', S.me); store.set('mt-history', S.history.slice(0, 20)); store.set('mt-chats', S.chats.slice(0, 20)); };
+const roomName = (r) => `${r.place} ${r.m}:${r.w}`;
+/* ---------- 사랑의 온도 ---------- */
+const tColor = (t) => t < 36.5 ? '#5b7bd6' : t < 40 ? '#e0609a' : t < 50 ? '#DB1A6E' : '#b0003a';
+const tempB = (t) => `<span class="tmp" style="color:${tColor(t)}">${ic('thermometer', 'style="width:13px;height:13px"')}${t.toFixed(1)}°</span>`;
+if (S.me.temp == null) S.me.temp = 36.5;
+if (S.me.hearts == null) S.me.hearts = 0;
+S.tlog = store.get('mt-tlog', []);
+S.given = store.get('mt-given', {});
+S.rankG = 'all'; S.rankP = 'week';
+const REASONS = ['약속 시간 안 지킴', '무례한 말·행동', '불쾌한 연락·스킨십', '노쇼', '사진·나이·성별이 달라요'];
+const badges = (o) => `${o.ver ? `<span class="vb" title="PASS 본인인증">${ic('shield-check')}인증</span>` : ''}${o.face ? `<span class="vb face" title="셀카 얼굴 인증">${ic('scan-face')}얼굴</span>` : ''}`;
+
+/* ---------- 프로필 사진 (카카오톡처럼 여러 장) ---------- */
+const MAXPH = 6;
+S.photos = store.get('mt-photos', []);
+const savePhotos = () => { try { localStorage.setItem('mt-photos', JSON.stringify(S.photos)); return true; } catch (e) { return false; } };
+const avIn = (o) => o.photo ? `<img src="${o.photo}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">` : esc((o.name || '?')[0]);
+/* ---------- 예시 인물 일러스트 (실존 인물 아님) ---------- */
+const FACE_CACHE = {};
+function face(seed, g) {
+  const key = g + seed; if (FACE_CACHE[key]) return FACE_CACHE[key];
+  const pick = (arr, k) => arr[(seed * 7 + k * 13) % arr.length];
+  const bg = pick(['#FDE7F0', '#E7EEFF', '#E6F6EF', '#FFF1DE', '#EFE8FF', '#E3F4FA'], 1);
+  const skin = pick(['#F6D7C3', '#F1CBB1', '#EEC4A6', '#F8DECD', '#EBC0A0'], 2);
+  const hair = pick(['#1E1A19', '#2B2220', '#3A2A24', '#4A3426', '#171515'], 3);
+  const cloth = pick(g === 'M' ? ['#2F3A56', '#FFFFFF', '#3D5AFE', '#1F2937', '#8FA3BF', '#C9B79C'] : ['#FFFFFF', '#F4B6C2', '#C9D7F2', '#2F3A56', '#E8DCC8', '#DB1A6E'], 4);
+  const shade = '#00000014';
+  let back = '', top = '', extra = '';
+  if (g === 'M') {
+    top = pick([
+      `<path d="M57 88 Q55 38 100 34 Q146 36 143 88 Q138 60 120 57 Q104 66 86 58 Q66 62 57 88Z" fill="${hair}"/>`,
+      `<path d="M57 92 Q54 40 100 33 Q147 36 143 90 Q137 62 114 56 L100 66 L88 56 Q65 64 57 92Z" fill="${hair}"/>`,
+      `<path d="M56 86 Q52 36 102 32 Q150 36 144 84 Q140 56 124 50 Q104 46 86 54 Q66 58 56 86Z" fill="${hair}"/><path d="M78 40 Q100 24 130 40" stroke="${hair}" stroke-width="12" fill="none" stroke-linecap="round"/>`,
+      `<path d="M57 90 Q56 40 100 36 Q144 40 143 90 Q140 70 130 66 Q100 76 72 64 Q62 70 57 90Z" fill="${hair}"/>`], 5);
+  } else {
+    back = pick([
+      `<path d="M50 92 Q48 32 100 30 Q152 32 150 92 L156 176 Q100 190 44 176Z" fill="${hair}"/>`,
+      `<path d="M53 92 Q51 34 100 32 Q149 34 147 92 L148 134 Q100 144 52 134Z" fill="${hair}"/>`,
+      `<path d="M51 92 Q49 32 100 30 Q151 32 149 92 L152 160 Q100 172 48 160Z" fill="${hair}"/>`], 6);
+    top = pick([
+      `<path d="M60 86 Q61 42 100 40 Q139 42 140 86 Q128 62 100 64 Q72 62 60 86Z" fill="${hair}"/>`,
+      `<path d="M59 90 Q58 40 100 38 Q142 40 141 90 Q134 60 104 56 Q80 66 59 90Z" fill="${hair}"/>`,
+      `<path d="M59 92 Q58 40 100 38 Q142 40 141 92 Q136 64 112 58 L100 50 L88 58 Q64 64 59 92Z" fill="${hair}"/>`], 7);
+    extra = `<ellipse cx="76" cy="112" rx="8" ry="4" fill="#F4A3B4" opacity=".45"/><ellipse cx="124" cy="112" rx="8" ry="4" fill="#F4A3B4" opacity=".45"/>`;
+  }
+  const eyes = pick([
+    `<ellipse cx="83" cy="98" rx="4" ry="4.6" fill="#1b1414"/><ellipse cx="117" cy="98" rx="4" ry="4.6" fill="#1b1414"/><circle cx="84.5" cy="96.5" r="1.3" fill="#fff"/><circle cx="118.5" cy="96.5" r="1.3" fill="#fff"/>`,
+    `<path d="M77 99 Q83 94 89 99" stroke="#1b1414" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M111 99 Q117 94 123 99" stroke="#1b1414" stroke-width="3.2" fill="none" stroke-linecap="round"/>`], 8);
+  const mouth = pick([`<path d="M90 121 Q100 129 110 121" stroke="#C0605F" stroke-width="3" fill="none" stroke-linecap="round"/>`, `<path d="M91 120 Q100 127 109 120 Q100 124 91 120Z" fill="#C0605F"/>`], 9);
+  const brow = g === 'M' ? 4.2 : 3;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="38 30 124 124"><rect width="200" height="200" fill="${bg}"/>${back}
+    <path d="M40 200 Q42 150 100 146 Q158 150 160 200Z" fill="${cloth}"/><path d="M84 148 L100 166 L116 148" fill="none" stroke="${shade}" stroke-width="3"/>
+    <rect x="88" y="128" width="24" height="24" rx="8" fill="${skin}"/><rect x="88" y="128" width="24" height="10" fill="${shade}"/>
+    <ellipse cx="60" cy="100" rx="6" ry="9" fill="${skin}"/><ellipse cx="140" cy="100" rx="6" ry="9" fill="${skin}"/>
+    <path d="M60 92 Q60 52 100 50 Q140 52 140 92 Q140 132 100 140 Q60 132 60 92Z" fill="${skin}"/>${top}
+    <path d="M76 87 Q83 ${g === 'M' ? 83 : 84} 91 86" stroke="${hair}" stroke-width="${brow}" fill="none" stroke-linecap="round"/><path d="M109 86 Q117 ${g === 'M' ? 83 : 84} 124 87" stroke="${hair}" stroke-width="${brow}" fill="none" stroke-linecap="round"/>
+    ${eyes}<path d="M100 102 Q97 110 100 113" stroke="#d9a58a" stroke-width="2.4" fill="none" stroke-linecap="round"/>${mouth}${extra}</svg>`;
+  return (FACE_CACHE[key] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
+}
+const picker = document.createElement('input');
+picker.type = 'file'; picker.accept = 'image/*'; picker.multiple = true; picker.hidden = true; document.body.append(picker);
+const selfie = document.createElement('input');
+selfie.type = 'file'; selfie.accept = 'image/*'; selfie.setAttribute('capture', 'user'); selfie.hidden = true; document.body.append(selfie);
+selfie.addEventListener('change', () => {
+  if (!selfie.files.length) return; selfie.value = '';
+  toast('AI가 셀카와 프로필 사진을 비교하고 있어요…');
+  setTimeout(() => { S.me.face = true; save(); toast('얼굴 인증이 끝났어요. 얼굴 배지가 붙었어요'); renderView(); }, 1600);
+});
+function shrink(file) {
+  return new Promise((ok) => {
+    const rd = new FileReader();
+    rd.onload = () => { const im = new Image(); im.onload = () => {
+      const k = Math.min(1, 900 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.8)); };
+      im.onerror = () => ok(null); im.src = rd.result; };
+    rd.onerror = () => ok(null); rd.readAsDataURL(file);
+  });
+}
+picker.addEventListener('change', async () => {
+  const files = [...picker.files].filter((f) => f.type.startsWith('image/')).slice(0, MAXPH - S.photos.length);
+  picker.value = '';
+  if (!files.length) return;
+  const added = (await Promise.all(files.map(shrink))).filter(Boolean);
+  S.photos.push(...added);
+  if (!savePhotos()) toast('사진이 커서 이 기기에 다 저장하지 못했어요. 새로고침하면 사라질 수 있어요');
+  else toast(`사진 ${added.length}장을 추가했어요`);
+  if (S.faceMode) { S.faceMode = false; }
+  renderView();
+  if (S.after && S.photos.length) { const a = S.after; closeSheet(); needNick(a.next, a.apply); }
+});
+function openViewer(i) {
+  document.querySelector('.viewer')?.remove();
+  if (!S.photos.length) return;
+  const v = document.createElement('div'); v.className = 'viewer'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', '프로필 사진');
+  v.innerHTML = `<header><button class="ib" data-vact="close" aria-label="닫기">${ic('x')}</button><b style="flex:1;text-align:center" id="vcount"></b><span style="width:44px"></span></header>
+    <div style="position:relative;flex:1;display:flex;min-height:0"><div class="track" id="track">${S.photos.map((src, j) => `<figure><img src="${src}" alt="사진 ${j + 1}"></figure>`).join('')}</div>
+    <button class="vnav" data-vact="prev" aria-label="이전 사진" style="left:8px">${ic('chevron-left')}</button><button class="vnav" data-vact="next" aria-label="다음 사진" style="right:8px">${ic('chevron-right')}</button></div>
+    <div class="dots" id="vdots">${S.photos.map(() => '<i></i>').join('')}</div>
+    <div class="vfoot"><button data-vact="rep" id="vrep">${ic('star')}대표 사진으로</button><button data-vact="del">${ic('trash-2')}삭제</button></div>`;
+  $('#app').append(v); icons();
+  const tr = v.querySelector('#track');
+  const cur = () => Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth));
+  const sync = () => { const c = cur(); v.querySelector('#vcount').textContent = `${c + 1} / ${S.photos.length}`; v.querySelectorAll('#vdots i').forEach((d, j) => d.classList.toggle('on', j === c)); v.querySelector('#vrep').disabled = c === 0; v.querySelector('#vrep').lastChild.textContent = c === 0 ? '지금 대표 사진' : '대표 사진으로'; };
+  tr.addEventListener('scroll', () => requestAnimationFrame(sync), { passive: true });
+  const go = (j) => tr.scrollTo({ left: Math.max(0, Math.min(S.photos.length - 1, j)) * tr.clientWidth, behavior: 'smooth' });
+  v.go = go; v.cur = cur;
+  requestAnimationFrame(() => { tr.scrollLeft = i * tr.clientWidth; sync(); });
+  v.querySelector('[data-vact=close]').focus({ preventScroll: true });
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-vact]'); if (!b) return;
+  const v = document.querySelector('.viewer'); if (!v) return;
+  const a = b.dataset.vact, c = v.cur();
+  if (a === 'close') { v.remove(); renderView(); }
+  else if (a === 'prev') v.go(c - 1);
+  else if (a === 'next') v.go(c + 1);
+  else if (a === 'rep') { const [p] = S.photos.splice(c, 1); S.photos.unshift(p); savePhotos(); toast('대표 사진으로 바꿨어요'); openViewer(0); }
+  else if (a === 'del') { S.photos.splice(c, 1); savePhotos(); toast('사진을 삭제했어요'); if (S.photos.length) openViewer(Math.min(c, S.photos.length - 1)); else { v.remove(); renderView(); } }
+});
+document.addEventListener('keydown', (e) => {
+  const v = document.querySelector('.viewer'); if (!v) return;
+  if (e.key === 'ArrowLeft') v.go(v.cur() - 1); else if (e.key === 'ArrowRight') v.go(v.cur() + 1); else if (e.key === 'Escape') { v.remove(); renderView(); }
+});
+
+function toast(t) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; $('#app').append(el); setTimeout(() => el.remove(), 1800); }
+
+/* ---------- 탭 화면 ---------- */
+function renderTabs() {
+  const T = [['home', 'house', '홈'], ['rank', 'trophy', '랭킹'], ['my', 'heart', '내 미팅'], ['chat', 'message-circle', '채팅'], ['me', 'user', '나의 정보']];
+  $('#tabs').innerHTML = T.map(([k, i, l]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-tab="${k}">${ic(i)}${l}${k === 'chat' && S.unread ? `<span class="dot">${S.unread}</span>` : ''}</button>`).join('');
+}
+function roomRow(r) {
+  const full = r.nm >= r.m && r.nw >= r.w;
+  return `<button class="row" data-room="${r.id}">
+    <span class="thumb" style="background:${COLORS[r.c % 8]}">${r.m}:${r.w}<small>${esc(r.place.replace(/역$/, ''))}</small></span>
+    <span style="flex:1">
+      <p class="rt">${esc(roomName(r))}</p>
+      <span class="meta">${esc(r.title)} · ${esc(r.time)}</span><br>
+      ${r.half ? `<span class="badge pk">${r.half === 'F' ? '여자팀 완성 · 남자' : '남자팀 완성 · 여자'} ${r.half === 'F' ? r.m - r.nm : r.w - r.nw}명 구해요</span>`
+      : `<span class="badge ${r.nm >= r.m ? '' : 'pk'}">남 ${r.nm}/${r.m}</span><span class="badge ${r.nw >= r.w ? '' : 'pk'}">여 ${r.nw}/${r.w}</span>`}
+      <span class="badge">${ageTxt(r.a1, r.a2)}</span>${full ? '<span class="badge">마감</span>' : ''}
+    </span></button>`;
+}
+function renderView() {
+  const v = $('#view');
+  if (S.tab === 'home') {
+    const F = ['전체', '반쪽 방', '1:1', '2:2', '3:3', '4:4 이상', '인원 다름'];
+    const list = S.rooms.filter((r) => r.open && (S.place === '전체 지역' || r.place === S.place) && (
+      S.filter === '전체' || (S.filter === '반쪽 방' ? !!r.half : S.filter === '4:4 이상' ? r.m >= 4 && r.w >= 4 : S.filter === '인원 다름' ? r.m !== r.w : S.filter === `${r.m}:${r.w}`)));
+    v.innerHTML = `<header class="top"><h1><span class="brand">나어때?</span><button data-act="placesheet" class="chip" style="display:flex;align-items:center;gap:2px;margin-left:8px;height:34px;font-weight:700">${ic('map-pin', 'style="width:15px;height:15px"')}${esc(S.place)}${ic('chevron-down', 'style="width:15px;height:15px"')}</button><span style="flex:1"></span></h1>
+      <button class="ib" data-act="code" aria-label="코드로 입장">${ic('hash')}</button>
+      <button class="ib" data-act="bell" aria-label="알림">${ic('bell')}</button></header>
+      <div class="chips">${F.map((f) => `<button class="chip ${S.filter === f ? 'on' : ''}" data-filter="${esc(f)}">${esc(f)}</button>`).join('')}</div>
+      <main class="main">${list.length ? list.map(roomRow).join('') : `<div class="empty">${ic('map-pin')}<br>${esc(S.place)}에 이 조건의 방이 아직 없어요.<br>직접 만들어 보세요!</div>`}
+      <p class="sample">목록은 공개방만 보여요(예시 데이터). 친구끼리 만든 비공개방은 위 # 버튼으로 코드 K7Q2 · 비번 1234 (24~29세)를 넣어 들어가 보세요.</p><div style="height:90px"></div></main>
+      <button class="fab" data-act="create">${ic('plus')}방 만들기</button>`;
+  } else if (S.tab === 'rank') {
+    const base = [...MEN.map((n, i) => ({ name: n, g: 'M', i })), ...WOMEN.map((n, i) => ({ name: n, g: 'F', i: i + 2 }))]
+      .map((x) => ({ ...x, color: COLORS[(x.i * 3 + 1) % 8], temp: 36.5 + ((x.i * 37 + x.name.length * 11) % 90) / 10, week: ((x.name.charCodeAt(0) * 7 + x.i * 13) % 40) + 3, age: 22 + (x.i * 3) % 12, intro: INTRO[x.i % INTRO.length], ver: true, face: x.i % 3 !== 1, meets: 3 + (x.i * 5) % 14, place: PLACES[x.i % PLACES.length], photo: face(x.i + x.name.length, x.g) }));
+    base.forEach((x) => { x.hearts = (S.rankP === 'week' ? x.week : x.week * 6 + 20) + (S.given[x.name] || 0); });
+    if (S.me.nick) base.push({ name: S.me.nick, g: S.me.gender, me: true, color: '#DB1A6E', photo: S.photos[0], temp: S.me.temp, hearts: S.me.hearts });
+    const list = base.filter((x) => S.rankG === 'all' || x.g === S.rankG).sort((a, b) => b.hearts - a.hearts);
+    S.rankList = list;
+    const top = list.slice(0, 3), order = [top[1], top[0], top[2]].filter(Boolean);
+    const mine = list.findIndex((x) => x.me);
+    v.innerHTML = `<header class="top"><h1>하트 랭킹</h1><button class="ib" data-act="rules" aria-label="랭킹·온도 규칙">${ic('info')}</button></header>
+      <div class="chips">${[['all', '전체'], ['F', '여자'], ['M', '남자']].map(([k, l]) => `<button class="chip ${S.rankG === k ? 'on' : ''}" data-rg="${k}">${l}</button>`).join('')}<span style="width:8px"></span>${[['week', '이번 주'], ['all', '누적']].map(([k, l]) => `<button class="chip ${S.rankP === k ? 'on' : ''}" data-rp="${k}">${l}</button>`).join('')}</div>
+      <main class="main"><div class="pod">${order.map((x) => { const rank = list.indexOf(x) + 1; return `<div><button data-prof="${rank - 1}" aria-label="${esc(x.name)} 프로필 보기" style="padding:0;display:flex;flex-direction:column;align-items:center;gap:4px"><span class="av" style="background:${x.color};width:${rank === 1 ? 72 : 56}px;height:${rank === 1 ? 72 : 56}px;font-size:${rank === 1 ? 26 : 20}px">${avIn(x)}</span><b>${esc(x.name)}</b><span style="color:var(--pk);font-weight:700;display:flex;align-items:center;gap:2px">${ic('heart', 'style="width:14px;height:14px;fill:var(--pk)"')}${x.hearts}</span></button><span class="st" style="height:${rank === 1 ? 70 : rank === 2 ? 50 : 36}px">${rank}</span></div>`; }).join('')}</div>
+      ${mine >= 0 ? `<button class="rk" data-prof="${mine}" style="width:100%;text-align:left;background:var(--pks)"><span class="no" style="color:var(--pk)">${mine + 1}</span><span class="av" style="background:var(--pk)">${avIn(list[mine])}</span><span style="flex:1"><b>${esc(S.me.nick)} (나)</b><br>${tempB(S.me.temp)}</span><b style="color:var(--pk)">${ic('heart', 'style="width:15px;height:15px;fill:var(--pk)"')} ${S.me.hearts}</b></button>` : ''}
+      ${list.slice(3).map((x, j) => `<button class="rk" data-prof="${j + 3}" style="width:100%;text-align:left"><span class="no">${j + 4}</span><span class="av" style="background:${x.color}">${avIn(x)}</span><span style="flex:1"><b>${esc(x.name)}${x.me ? ' (나)' : ''}</b> <span class="meta" style="font-size:12px">${x.g === 'F' ? '여' : '남'}</span><br>${tempB(x.temp)}</span><b>${ic('heart', 'style="width:15px;height:15px"')} ${x.hearts}</b></button>`).join('')}
+      <p class="sample">예시 데이터예요(사진은 일러스트, 실존 인물 아님). 하트는 실제로 같은 방에서 만난 사람끼리, 한 미팅에 한 번만 보낼 수 있어요.</p><div style="height:24px"></div></main>`;
+  } else if (!S.me.login && (S.tab === 'my' || S.tab === 'chat' || S.tab === 'me')) {
+    const t = { my: '내 미팅', chat: '채팅', me: '나의 정보' }[S.tab];
+    v.innerHTML = `<header class="top"><h1>${t}</h1></header><main class="main"><div class="empty">${ic('lock')}<br><b style="color:var(--ink);font-size:17px">로그인하면 볼 수 있어요</b><br>${S.tab === 'chat' ? '매칭된 사람과의 대화는 로그인한 본인만 볼 수 있어요.' : S.tab === 'my' ? '참여한 미팅 기록이 여기에 모여요.' : '프로필 사진, 본인 인증, 사랑의 온도를 관리해요.'}</div>
+      <div style="padding:0 18px"><button class="cta" data-act="login">${ic('log-in')}로그인하고 시작하기</button></div></main>`;
+  } else if (S.tab === 'my') {
+    v.innerHTML = `<header class="top"><h1>내 미팅</h1></header><main class="main">${S.history.length ? S.history.map((h) => `
+      <div class="row"><span class="av" style="background:${h.matched ? 'var(--pk)' : '#9a9aa2'}">${ic(h.matched ? 'heart' : 'heart-off')}</span>
+      <span style="flex:1"><p class="rt">${esc(h.title)}</p><span class="meta">${esc(h.when)} · ${h.matched ? `${esc(h.partner)}님과 매칭` : '이번엔 엇갈렸어요'}</span></span></div>`).join('')
+      : `<div class="empty">${ic('heart')}<br>아직 참여한 미팅이 없어요.<br>홈에서 방을 골라 입장해 보세요.</div>`}</main>`;
+  } else if (S.tab === 'chat') {
+    S.unread = 0;
+    v.innerHTML = `<header class="top"><h1>채팅</h1></header><main class="main">${S.chats.length ? S.chats.map((c, i) => `
+      <button class="row" data-chat="${i}" style="align-items:center"><span class="av" style="background:${c.color}">${avIn(c)}</span>
+      <span style="flex:1"><p class="rt" style="font-weight:700">${esc(c.name)}</p><span class="meta">${esc(c.msgs[c.msgs.length - 1]?.t || '')}</span></span></button>`).join('')
+      : `<div class="empty">${ic('message-circle')}<br>매칭되면 여기서 1:1 대화가 열려요.</div>`}</main>`;
+  } else {
+    const ph = S.photos, scope = S.me.scope || 'match';
+    v.innerHTML = `<header class="top"><h1>나의 정보</h1></header><main class="main" style="padding:8px 18px 24px;display:flex;flex-direction:column;gap:18px">
+      <div class="prof">
+        <button class="pav" data-view="0" aria-label="${ph.length ? '프로필 사진 크게 보기' : '프로필 사진 추가'}" ${ph.length ? '' : 'data-act="addphoto"'}>${ph.length ? `<img src="${ph[0]}" alt="">` : `<span>${esc((S.me.nick || '?')[0])}</span>`}${ph.length > 1 ? `<em>${ph.length}</em>` : ''}</button>
+        <button class="cam" data-act="addphoto" aria-label="사진 추가">${ic('camera')}</button>
+        <b style="font-size:22px;margin-top:6px">${esc(S.me.nick || '닉네임 없음')}${badges(S.me)}</b>
+        <span class="meta">${S.me.gender ? (S.me.gender === 'F' ? '여자' : '남자') : '성별 미선택'}${S.me.age ? ` · ${esc(S.me.age)}세` : ''} · 참여 ${S.history.length}회 · 매칭 ${S.history.filter((h) => h.matched).length}회</span></div>
+      <div class="vcard">
+        <button data-act="${S.me.ver ? 'noop' : 'verify'}" class="${S.me.ver ? 'ok' : ''}"><b style="display:flex;align-items:center;gap:4px;color:${S.me.ver ? '#0a8a5f' : 'var(--ink)'}">${ic('shield-check', 'style="width:18px;height:18px"')}본인 인증</b><span class="meta" style="font-size:12px">${S.me.ver ? `${S.me.ver.gender === 'F' ? '여자' : '남자'} · 만 ${S.me.ver.age}세 확인됨` : '필수 · PASS로 나이·성별 확인'}</span></button>
+        <button data-act="${S.me.face ? 'noop' : 'face'}" class="${S.me.face ? 'ok' : ''}"><b style="display:flex;align-items:center;gap:4px;color:${S.me.face ? '#3d5afe' : 'var(--ink)'}">${ic('scan-face', 'style="width:18px;height:18px"')}얼굴 인증</b><span class="meta" style="font-size:12px">${S.me.face ? '사진과 실제 얼굴 일치' : '권장 · 셀카 1장으로 사진 확인'}</span></button></div>
+      <div class="tcard"><div style="display:flex;justify-content:space-between;align-items:baseline"><b>사랑의 온도 ${ic('thermometer', 'style="width:16px;height:16px"')}</b><span style="font-size:26px;font-weight:900;color:${tColor(S.me.temp)}">${S.me.temp.toFixed(1)}°</span></div>
+        <div class="tbar"><i style="width:${Math.min(100, Math.max(4, (S.me.temp - 30) / 0.4))}%;background:${tColor(S.me.temp)}"></i></div>
+        <div style="display:flex;justify-content:space-between" class="meta"><span>첫 온도 36.5°</span><span style="display:flex;align-items:center;gap:3px;color:var(--pk);font-weight:700">${ic('heart', 'style="width:14px;height:14px;fill:var(--pk)"')}받은 하트 ${S.me.hearts}</span></div>
+        ${S.tlog.slice(0, 3).map((l) => `<div style="border-top:1px solid var(--line);padding-top:8px;font-size:13px"><b style="color:${l.d >= 0 ? 'var(--pk)' : '#4153c4'}">${l.d >= 0 ? '+' : ''}${l.d.toFixed(1)}°</b> · ${esc(l.room)} <span class="meta">${esc(l.when)}</span>${l.notes.map((n) => `<br><span class="meta">· ${esc(n)}</span>`).join('')}</div>`).join('')}
+        <button class="chip" data-act="rules" style="align-self:flex-start">${ic('scale', 'style="width:14px;height:14px;vertical-align:-2px"')} 공정한 온도 규칙 보기</button></div>
+      <div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>프로필 사진 ${ph.length}/${MAXPH} <span style="color:var(--pk);font-size:12px">· 1장 필수</span></b><span class="cap">첫 장이 대표 사진이에요</span></div>
+        <div class="pgrid">${ph.map((src, i) => `<button data-view="${i}" aria-label="사진 ${i + 1} 크게 보기"><img src="${src}" alt="">${i === 0 ? '<i class="rep">대표</i>' : ''}</button>`).join('')}${ph.length < MAXPH ? `<button class="add" data-act="addphoto" aria-label="사진 추가">${ic('plus')}<span>사진 추가</span></button>` : ''}</div></div>
+      <div class="lbl">사진 공개 범위<div class="seg two"><button data-scope="match" class="${scope === 'match' ? 'on' : ''}">매칭된 상대만</button><button data-scope="room" class="${scope === 'room' ? 'on' : ''}">같은 방 사람 모두</button></div>
+        <span class="cap">${scope === 'match' ? '선택할 때는 닉네임·소개만 보이고, 서로 고른 뒤에 사진이 열려요.' : '대기실과 선택 화면에서 사진이 보여요. 신청을 받는 방장도 볼 수 있어요.'}</span></div>
+      <button class="cta ghost" data-act="editme">${ic('pencil')}기본 정보 바꾸기</button>
+      <div class="note">${ic('shield-check')}<span>닉네임으로 활동하고 이름·전화번호는 상대에게 보이지 않아요. 사진은 이 기기에만 저장돼요(프로토타입). 방이 끝나면 선택 기록은 지워지고, 매칭된 대화만 남아요.</span></div>
+      <div class="tcard"><b style="display:flex;align-items:center;gap:6px">${ic('shield-check', 'style="width:18px;height:18px"')}계정 보호</b>
+        <span class="meta" style="font-size:13px">이럴 때는 본인인증을 다시 받아요: 새 기기 로그인 · 휴대폰 번호 변경 · 사진·나이·성별 신고 2건 이상 · 6개월 이상 미접속 후 복귀</span>
+        ${S.me.reauthAt ? `<span class="meta" style="font-size:12px">마지막 재인증 ${esc(S.me.reauthAt)}</span>` : ''}
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="chip" data-reauth="device">새 기기 로그인 체험</button><button class="chip" data-reauth="report">신고 누적 체험</button><button class="chip" data-reauth="idle">장기 미접속 체험</button></div></div>
+      <button class="cta ghost" data-act="reset">${ic('rotate-ccw')}내 기록 모두 지우기</button>
+      <button class="cta ghost" data-act="logout" style="color:var(--sub)">${ic('log-out')}로그아웃 (${esc({ kakao: '카카오', apple: 'Apple', phone: '전화번호' }[S.me.login] || '')})</button></main>`;
+  }
+  renderTabs(); icons();
+}
+
+/* ---------- 풀페이지 ---------- */
+function openPage(p) { S.page = p; drawPage(); }
+function closePage() { clearInterval(S.timer); S.page = null; document.querySelector('.page')?.remove(); renderView(); }
+const stepper = (key, val, min, max) => `<div class="step"><button class="ib" data-step="${key}:-1" aria-label="줄이기" ${val <= min ? 'disabled' : ''}>${ic('minus')}</button><b>${val}</b><button class="ib" data-step="${key}:1" aria-label="늘리기" ${val >= max ? 'disabled' : ''}>${ic('plus')}</button></div>`;
+const createOk = (p) => p.place.trim() && (p.open || /^\d{4}$/.test(p.pw)) && p.a1 >= 19 && p.a2 >= p.a1;
+function drawPage() {
+  const old = document.querySelector('.page');
+  if (!S.page) { old?.remove(); return; }
+  const keep = old && old.dataset.name === S.page.name;
+  const p = S.page; const el = document.createElement('section'); el.className = 'page'; el.dataset.name = p.name;
+  if (keep) el.style.animation = 'none';
+  const sc = old?.querySelector('.pbody')?.scrollTop || 0;
+  old?.remove();
+  const head = (t, act = 'close', icon = 'chevron-left') => `<header class="top" style="padding-left:6px"><button class="ib" data-act="${act}" aria-label="뒤로">${ic(icon)}</button><h1 style="font-size:18px">${t}</h1></header>`;
+  if (p.name === 'create') {
+    el.innerHTML = `${head('방 만들기', 'close', 'x')}<div class="pbody">
+      <div class="lbl">누가 들어올 수 있나요?<div class="seg two"><button data-open="1" class="${p.open ? 'on' : ''}">누구나 (공개방)</button><button data-open="0" class="${p.open ? '' : 'on'}">초대한 사람만</button></div>
+        <span class="cap">${p.open ? '목록에 보이고, 비번 없이 참여 신청 → 방장이 수락하면 입장해요.' : '목록에 안 보여요. 코드와 비번을 아는 친구만 들어와요.'}</span></div>
+      <label class="lbl">어디서 만나요?<input class="inp" id="f-place" maxlength="20" placeholder="역 이름이나 장소 (예: 홍대입구역)" value="${esc(p.place)}"></label>
+      <div class="chips" style="padding:0;margin-top:-10px;flex-wrap:wrap">${PLACES.map((a) => `<button class="chip ${p.place === a ? 'on' : ''}" data-pl="${a}">${a}</button>`).join('')}</div>
+      <div class="lbl">몇 대 몇?<span class="cap">남녀 각각 1~${MAXN}명. 1:1도, 3:2처럼 다르게도 돼요.</span>
+        <div class="two"><div><span class="cap">남자</span>${stepper('m', p.m, 1, MAXN)}</div><div><span class="cap">여자</span>${stepper('w', p.w, 1, MAXN)}</div></div>
+        <button class="tog" data-act="same"><span>남녀 인원 같게 맞추기</span><span class="sw ${p.same ? 'on' : ''}"></span></button></div>
+      ${p.open ? `<div class="lbl">우리 팀은 이미 다 모였나요?<span class="cap">반쪽 방으로 올리면 상대 성별만 신청받아요.</span>
+        <div class="seg"><button data-half="" class="${!p.half ? 'on' : ''}">아니요</button><button data-half="F" class="${p.half === 'F' ? 'on' : ''}">여자팀 완성</button><button data-half="M" class="${p.half === 'M' ? 'on' : ''}">남자팀 완성</button></div></div>` : ''}
+      <div class="lbl">나이 (직접 입력)
+        <div class="two"><label><span class="cap">최소</span><input class="inp" id="f-a1" type="number" inputmode="numeric" min="19" max="99" value="${p.a1}"></label><label><span class="cap">최대</span><input class="inp" id="f-a2" type="number" inputmode="numeric" min="19" max="99" value="${p.a2}"></label></div>
+        <div class="chips" style="padding:0;flex-wrap:wrap">${AGE_PRESET.map(([l, a, b]) => `<button class="chip ${p.a1 === a && p.a2 === b ? 'on' : ''}" data-age="${a}-${b}">${l}</button>`).join('')}</div>
+        <p class="err" id="ageerr" style="margin:0">${p.a2 < p.a1 ? '최대 나이가 최소 나이보다 작아요' : p.a1 < 19 ? '만 19세 이상만 만들 수 있어요' : ''}</p></div>
+      <label class="lbl">한 줄 소개 (선택)<input class="inp" id="f-title" maxlength="30" placeholder="예) 금요일 술 한잔해요" value="${esc(p.title)}"></label>
+      ${p.open ? '' : `<label class="lbl">방 비밀번호 (숫자 4자리)<input class="inp" id="f-pw" inputmode="numeric" maxlength="4" placeholder="0000" value="${esc(p.pw)}" style="letter-spacing:8px;font-size:20px"></label>`}
+      <div class="note">${ic(p.open ? 'map-pin' : 'lock')}<span id="preview">${previewTxt(p)}</span></div></div>
+      <div class="foot"><button class="cta" data-act="docreate" ${createOk(p) ? '' : 'disabled'}>방 만들기</button></div>`;
+  } else if (p.name === 'room') {
+    const r = p.room; const myFull = S.me.ver && (S.me.ver.gender === 'M' ? r.nm >= r.m : r.nw >= r.w); const full = (r.nm >= r.m && r.nw >= r.w) || myFull;
+    const bar = (l, n, t) => `<div><div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-bottom:6px"><span>${l}</span><span style="color:${n >= t ? 'var(--sub)' : 'var(--pk)'}">${n}/${t}명${n >= t ? ' · 마감' : ''}</span></div><div class="bar"><i style="width:${n / t * 100}%"></i></div></div>`;
+    el.innerHTML = `${head('')}<div class="pbody">
+      <div class="thumb" style="width:100%;height:170px;border-radius:14px;font-size:56px;background:${COLORS[r.c % 8]}">${r.m}:${r.w}</div>
+      <div><p style="margin:0;font-size:24px;font-weight:900;line-height:1.3">${esc(roomName(r))}</p><span class="meta">${esc(r.title)} · ${esc(r.time)}</span></div>
+      <div style="display:flex;gap:16px;font-size:15px"><span style="display:flex;gap:6px;align-items:center">${ic('map-pin', 'style="width:18px;height:18px"')}${esc(r.place)}</span><span style="display:flex;gap:6px;align-items:center">${ic('cake', 'style="width:18px;height:18px"')}${ageTxt(r.a1, r.a2)}</span></div>
+      ${r.half ? `<div class="note" style="background:var(--pks)">${ic('users')}<span style="color:var(--ink)"><b>${r.half === 'F' ? '여자' : '남자'} ${r.half === 'F' ? r.w : r.m}명은 이미 함께 와요.</b> ${r.half === 'F' ? '남자' : '여자'}만 신청할 수 있고, 친구와 팀으로 신청해도 돼요.</span></div>` : ''}
+      ${bar('남자', r.nm, r.m)}${bar('여자', r.nw, r.w)}
+      <div class="note">${ic(r.open ? 'user-check' : 'eye-off')}<span>${r.open ? '참여 신청을 하면 방장이 닉네임·나이·소개를 보고 수락해요. ' : ''}들어가면 이성 중 한 명을 몰래 골라요(패스도 가능). 서로 고른 경우에만 결과가 공개돼요.</span></div></div>
+      <div class="foot"><button class="cta" data-act="${r.open ? 'apply' : 'joinroom'}" ${full ? 'disabled' : ''}>${myFull ? `${S.me.ver.gender === 'M' ? '남자' : '여자'} 자리는 마감됐어요` : full ? '인원이 다 찼어요' : r.open ? '참여 신청하기' : '비밀번호 입력하고 참여하기'}</button></div>`;
+  } else if (p.name === 'lobby') {
+    const r = p.room;
+    const free = { M: r.m - p.men.length, F: r.w - p.women.length };
+    const reqs = (p.requests || []).map((q, i) => {
+      const fits = free[q.gender] >= 1 + q.friends;
+      return `<div style="display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:var(--soft)"><span class="av" style="background:${q.color}">${avIn(q)}</span>
+        <span style="flex:1"><b style="font-size:14px">${esc(q.name)}</b> <span class="meta" style="font-size:12px">${q.gender === 'F' ? '여' : '남'} · ${esc(q.age)}세${q.friends ? ` · 친구 ${q.friends}명과 함께` : ''}</span><br><span class="meta" style="font-size:12px">${esc(q.intro)}</span> ${tempB(q.temp)}</span>
+        <button class="ib" data-rej="${i}" aria-label="거절" style="background:var(--bg)">${ic('x')}</button><button class="ib" data-acc="${i}" aria-label="수락" ${fits ? '' : 'disabled title="자리가 부족해요"'} style="background:${fits ? 'var(--pk)' : 'var(--line)'};color:#fff">${ic('check')}</button></div>`;
+    }).join('');
+    const slot = (arr, n) => Array.from({ length: n }, (_, i) => arr[i] ? `<div style="display:flex;align-items:center;gap:10px;padding:8px 0"><span class="av" style="background:${arr[i].color}">${avIn(arr[i])}</span><span><b style="font-size:14px">${esc(arr[i].name)}</b>${badges(arr[i].me ? S.me : arr[i])}<br><span class="meta" style="font-size:12px">${arr[i].me ? '나' : esc(arr[i].tag || arr[i].age + '세')}${arr[i].host ? ' · 방장' : ''}</span><br>${tempB(arr[i].me ? S.me.temp : arr[i].temp)}</span></div>`
+      : `<div style="display:flex;align-items:center;gap:10px;padding:8px 0"><span class="av wait">${ic('user')}</span><span class="meta">기다리는 중</span></div>`).join('');
+    const total = p.men.length + p.women.length, need = r.m + r.w, ready = p.men.length >= r.m && p.women.length >= r.w;
+    el.innerHTML = `${head(esc(roomName(r)), 'leave')}<div class="pbody">
+      <div style="display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;background:var(--ink);color:var(--bg)">
+        <span style="flex:1"><span style="font-size:12px;opacity:.75">${r.open ? '공개방 · 친구 초대 코드' : '비공개방 · 비번 ' + esc(r.pw)}</span><br><b style="font-size:28px;letter-spacing:6px">${esc(r.code)}</b></span>
+        <button class="cta" data-act="copy" style="width:auto;padding:0 16px;height:44px;border-radius:22px;font-size:15px">${ic('send')}초대하기</button></div>
+      ${p.host && r.open ? `<div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:15px;display:flex;align-items:center;gap:6px">${ic('inbox', 'style="width:18px;height:18px"')}참여 신청 ${(p.requests || []).length}건</b>${reqs || '<p class="meta" style="margin:0">아직 신청이 없어요. 곧 들어올 거예요.</p>'}</div>` : ''}
+      <div><div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;margin-bottom:8px"><span>${ready ? '모두 모였어요!' : '친구들이 들어오고 있어요'}</span><span style="color:var(--pk)">${total}/${need}명</span></div><div class="bar"><i style="width:${total / need * 100}%"></i></div></div>
+      <div class="two">
+        <div><b style="font-size:14px">여자 ${p.women.length}/${r.w}${p.women.length >= r.w ? ' · 마감' : ''}</b>${slot(p.women, r.w)}</div><div><b style="font-size:14px">남자 ${p.men.length}/${r.m}${p.men.length >= r.m ? ' · 마감' : ''}</b>${slot(p.men, r.m)}</div></div></div>
+      <div class="foot"><button class="cta" data-act="startpick" ${ready ? '' : 'disabled'}>${ready ? '선택 시작하기' : '남녀 자리가 다 차면 시작할 수 있어요'}</button></div>`;
+  } else if (p.name === 'pick') {
+    const opp = S.me.gender === 'F' ? p.men : p.women, one = opp.length === 1;
+    const passOn = p.sel === -1;
+    el.innerHTML = `${head('', 'leave')}<div class="pbody">
+      <div><p style="margin:0;font-size:24px;font-weight:900;line-height:1.3">${one ? `${esc(opp[0].name)}님과<br>더 이야기해 볼래요?` : `마음에 드는 ${S.me.gender === 'F' ? '남자' : '여자'} 1명을<br>골라주세요`}</p><span class="meta" style="display:flex;gap:6px;align-items:center;margin-top:6px">${ic('lock', 'style="width:15px;height:15px"')}내 선택은 아무에게도 보이지 않아요</span></div>
+      ${opp.map((o, i) => `<button class="pick ${p.sel === i ? 'on' : ''}" data-sel="${i}"><span class="av" style="background:${o.color};width:52px;height:52px;font-size:20px">${avIn(o)}</span><span style="flex:1"><b>${one ? '네, 좋아요' : esc(o.name)}</b>${badges(o)}<br><span class="meta">${one ? esc(o.name) + ' · ' : ''}${esc(o.age)}세 · ${esc(o.intro)}</span><br>${tempB(o.temp)}</span><span class="ck">${ic('check')}</span></button>`).join('')}
+      <button class="pick ${passOn ? 'on' : ''}" data-sel="-1"><span class="av" style="background:var(--soft);color:var(--sub);width:52px;height:52px">${ic('x')}</span><span style="flex:1"><b>${one ? '다음에요' : '이번엔 패스'}</b><br><span class="meta">아무도 고르지 않아요</span></span><span class="ck">${ic('check')}</span></button></div>
+      <div class="foot"><button class="cta" data-act="submitpick" ${p.sel == null ? 'disabled' : ''}>${ic('heart')}선택 완료</button></div>`;
+  } else if (p.name === 'applied') {
+    const r = p.room;
+    el.innerHTML = `${head('', 'close', 'x')}<div class="pbody" style="justify-content:center;align-items:center;text-align:center;gap:18px">
+      ${p.state === 'no' ? `<span class="av lg" style="background:var(--soft);color:var(--sub)">${ic('heart-off')}</span><p style="margin:0;font-size:22px;font-weight:900">이번엔 함께하지 못하게 됐어요</p><p class="meta" style="margin:0">방장이 다른 신청을 먼저 받았어요.<br>비슷한 방을 찾아볼까요?</p>`
+      : `<div class="beat">${ic('user-check')}</div><p style="margin:0;font-size:22px;font-weight:900">방장이 신청을 확인하고 있어요</p><p class="meta" style="margin:0">${esc(roomName(r))}${p.friends ? ` · 친구 ${p.friends}명과 함께` : ''}<br>수락되면 바로 대기실로 들어가요.</p>`}</div>
+      <div class="foot"><button class="cta ghost" data-act="close">${p.state === 'no' ? '다른 방 보기' : '신청 취소'}</button></div>`;
+  } else if (p.name === 'wait') {
+    const n = p.room.m + p.room.w;
+    el.innerHTML = `<div class="pbody" style="justify-content:center;align-items:center;text-align:center;gap:22px">
+      <div class="beat">${ic('heart')}</div><p style="margin:0;font-size:22px;font-weight:900">다른 사람들이 고르는 중…</p>
+      <div style="width:100%;max-width:280px"><div class="bar"><i style="width:${p.done / n * 100}%"></i></div><p class="meta">${p.done}/${n}명 선택 완료 · 모두 고르면 동시에 공개돼요</p></div></div>`;
+  } else if (p.name === 'result') {
+    const m = p.matched;
+    el.innerHTML = `${head('매칭 결과', 'leave', 'x')}<div class="pbody">
+      ${m ? `<div style="background:var(--pk);color:#fff;border-radius:18px;padding:26px 18px;text-align:center;display:flex;flex-direction:column;gap:14px;align-items:center">
+        <b>서로를 선택했어요!</b><div class="hearts"><span class="av lg" style="background:#fff;color:var(--pk)">${avIn({ name: S.me.nick, photo: S.photos[0] })}</span><span style="color:#fff">${ic('heart', 'style="width:34px;height:34px;fill:#fff"')}</span><span class="av lg" style="background:${p.partner.color}">${avIn(p.partner)}</span></div>
+        <b style="font-size:22px">${esc(S.me.nick)} & ${esc(p.partner.name)}</b></div>`
+      : `<div style="background:var(--soft);border-radius:18px;padding:24px 18px"><b style="font-size:20px">${p.sel === -1 ? '이번 라운드는 패스했어요' : '이번엔 엇갈렸어요'}</b><p class="meta" style="margin:6px 0 0">내가 누구를 골랐는지는 아무도 몰라요. 2라운드에서 다시 골라 보세요.</p></div>`}
+      <div><b>이 방의 커플 ${p.couples.length}쌍</b>${p.couples.map((c) => `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)"><span class="av" style="background:${c[0].color}">${avIn(c[0])}</span><span class="av" style="background:${c[1].color};margin-left:-18px;border:2px solid var(--bg)">${avIn(c[1])}</span><span style="flex:1;font-weight:500">${esc(c[0].name)} & ${esc(c[1].name)}</span><span style="color:var(--pk)">${ic('heart')}</span></div>`).join('') || '<p class="meta">이번 라운드엔 커플이 없어요.</p>'}</div>
+      ${p.rated ? `<div class="note">${ic('check')}<span>평가를 보냈어요. 모두 평가하거나 48시간이 지나면 한꺼번에 반영돼요.</span></div>` : `<button class="row" data-act="rate" style="border:1px solid var(--line);border-radius:14px;align-items:center"><span class="av" style="background:var(--pks);color:var(--pk)">${ic('thermometer')}</span><span style="flex:1"><b>오늘 만난 사람 평가하기</b><br><span class="meta">매너 온도와 하트를 남겨 주세요 · 익명</span></span>${ic('chevron-right')}</button>`}</div>
+      <div class="foot">${m ? `<button class="cta ghost" data-act="round2" style="flex:1">${ic('rotate-ccw')}2라운드</button><button class="cta" data-act="openchat" style="flex:1.4">${ic('message-circle')}대화 시작</button>`
+      : `<button class="cta ghost" data-act="leave" style="flex:1">홈으로</button><button class="cta" data-act="round2" style="flex:1.4">${ic('rotate-ccw')}2라운드</button>`}</div>`;
+  } else if (p.name === 'prof') {
+    const x = p.x, rank = S.rankList.indexOf(x) + 1;
+    el.innerHTML = `${head('')}<div class="pbody">
+      <div style="height:260px;border-radius:20px;background:${x.color};position:relative;display:grid;place-items:center;color:#fff;overflow:hidden">
+        ${x.photo ? `<img src="${x.photo}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(14px);transform:scale(1.15)">` : `<span style="font-size:96px;font-weight:900;opacity:.9">${esc(x.name[0])}</span>`}
+        <span style="position:absolute;left:12px;bottom:12px;display:flex;align-items:center;gap:6px;background:#0008;padding:6px 10px;border-radius:10px;font-size:12px">${ic('lock', 'style="width:14px;height:14px"')}사진은 같은 방에서 만나거나 매칭되면 열려요</span>
+        <span style="position:absolute;right:12px;top:12px;background:#fff;color:var(--pk);font-weight:900;padding:4px 10px;border-radius:12px;font-size:13px">하트 랭킹 ${rank}위</span></div>
+      <div><p style="margin:0;font-size:24px;font-weight:900">${esc(x.name)}${badges(x)}</p><span class="meta">${x.g === 'F' ? '여자' : '남자'} · 만 ${x.age}세 · 주로 ${esc(x.place)}</span><p style="margin:8px 0 0">${esc(x.intro)}</p></div>
+      <div class="two">
+        <div class="tcard"><span class="cap">사랑의 온도</span><b style="font-size:24px;color:${tColor(x.temp)}">${x.temp.toFixed(1)}°</b><div class="tbar"><i style="width:${Math.min(100, Math.max(4, (x.temp - 30) / 0.4))}%;background:${tColor(x.temp)}"></i></div></div>
+        <div class="tcard"><span class="cap">받은 하트</span><b style="font-size:24px;color:var(--pk);display:flex;align-items:center;gap:4px">${ic('heart', 'style="width:20px;height:20px;fill:var(--pk)"')}${x.hearts}</b><span class="cap">미팅 ${x.meets}번 참여</span></div></div>
+      <div class="note">${ic('message-circle-off')}<span>랭킹에서는 바로 말을 걸 수 없어요. 같은 방에서 만나 서로 고르면 대화가 열려요. 스팸과 원치 않는 연락을 막기 위한 규칙이에요.</span></div></div>
+      <div class="foot"><button class="cta ghost" data-act="report" style="flex:1">${ic('flag')}신고</button><button class="cta" data-act="findroom" style="flex:2">${ic('map-pin')}${esc(x.place)} 방 보러 가기</button></div>`;
+  } else if (p.name === 'rate') {
+    const done = Object.values(p.r).filter((x) => x.v && (x.v !== 'bad' || x.why.length)).length;
+    el.innerHTML = `${head('오늘 만난 사람 평가')}<div class="pbody">
+      <div class="note">${ic('scale')}<span><b style="color:var(--ink)">매너만 평가해요.</b> 마음에 들었는지는 하트로 따로 보내요. 평가는 익명이고 48시간 뒤 한꺼번에 반영돼요. <button data-act="rules" style="color:var(--pk);font-weight:700;padding:0;font-size:13px">규칙 보기</button></span></div>
+      ${p.others.map((o, i) => { const x = p.r[o.name]; return `<div class="rate"><div style="display:flex;align-items:center;gap:10px"><span class="av" style="background:${o.color}">${avIn(o)}</span><span style="flex:1"><b>${esc(o.name)}</b><br>${tempB(o.temp)}</span>
+          ${o.opp ? `<button class="hb ${x.heart ? 'on' : ''}" data-heart="${i}" aria-label="하트 보내기" aria-pressed="${!!x.heart}">${ic('heart')}</button>` : ''}</div>
+        <div class="seg"><button data-rv="${i}:good" class="${x.v === 'good' ? 'on' : ''}">좋았어요</button><button data-rv="${i}:ok" class="${x.v === 'ok' ? 'on' : ''}">보통</button><button data-rv="${i}:bad" class="bad ${x.v === 'bad' ? 'on' : ''}">아쉬웠어요</button></div>
+        ${x.v === 'bad' ? `<div><span class="cap">무엇이 아쉬웠나요? (필수 · 이유 없는 나쁜 평가는 받지 않아요)</span><div class="chips" style="padding:6px 0 0;flex-wrap:wrap">${REASONS.map((w) => `<button class="chip ${x.why.includes(w) ? 'on' : ''}" data-why="${i}:${w}">${w}</button>`).join('')}</div></div>` : ''}</div>`; }).join('')}</div>
+      <div class="foot"><button class="cta" data-act="sendrate" ${done ? '' : 'disabled'}>평가 보내기 (${done}/${p.others.length})</button></div>`;
+  } else if (p.name === 'chat') {
+    const c = S.chats[p.i];
+    el.innerHTML = `${head(esc(c.name))}<div class="msgs" id="msgs"><span class="sys">${esc(c.room)}에서 매칭됐어요</span>${c.msgs.map((m) => `<div class="b ${m.me ? 'me' : ''}">${esc(m.t)}</div>`).join('')}</div>
+      <form class="foot" id="chatform" style="align-items:center"><input class="inp" id="chatin" placeholder="메시지 보내기" autocomplete="off" style="border-radius:22px;height:44px"><button class="ib" aria-label="보내기" style="background:var(--pk);color:#fff;flex:none">${ic('send')}</button></form>`;
+  }
+  $('#app').append(el); icons();
+  if (keep) { const pb = el.querySelector('.pbody'); if (pb) pb.scrollTop = sc; }
+  const ms = el.querySelector('#msgs'); if (ms) ms.scrollTop = ms.scrollHeight;
+}
+function refreshCreate() {
+  const p = S.page, b = document.querySelector('[data-act=docreate]'); if (b) b.disabled = !createOk(p);
+  const e = $('#ageerr'); if (e) e.textContent = p.a2 < p.a1 ? '최대 나이가 최소 나이보다 작아요' : p.a1 < 19 ? '만 19세 이상만 만들 수 있어요' : '';
+  const pv = $('#preview'); if (pv) pv.innerHTML = previewTxt(p);
+}
+function previewTxt(p) {
+  const n = `<b>${esc((p.place.trim() || '장소') + ' ' + p.m + ':' + p.w)}</b> · ${ageTxt(p.a1, p.a2)}`;
+  return p.open ? `목록에 ${n}로 보여요. 들어오고 싶은 사람이 신청하면 알림이 와요.` : `목록에는 안 보여요. ${n} 방 코드와 비번을 친구들에게 보내세요.`;
+}
+
+/* ---------- 바텀시트 ---------- */
+function openSheet(s) { S.sheet = s; drawSheet(); }
+function closeSheet() { S.sheet = null; document.querySelectorAll('.dim,.sheet').forEach((e) => e.remove()); }
+function nickOk(s) {
+  const age = +s.age, r = s.next?.room;
+  if (S.me.ver) { s.gender = S.me.ver.gender; s.age = String(S.me.ver.age); }
+  if (r && s.next.host && r.half && s.gender !== r.half) return `반쪽 방은 ${r.half === 'F' ? '여자' : '남자'}팀만 만들 수 있어요 (인증된 성별 기준)`;
+  if (r && !s.next.host && ((s.gender === 'M' && r.nm >= r.m) || (s.gender === 'F' && r.nw >= r.w))) return `이 방은 ${s.gender === 'M' ? '남자' : '여자'} 자리가 마감됐어요`;
+  if (!s.nick.trim() || !s.gender || !s.age) return '';
+  if (age < 19 || age > 99) return '만 19세 이상만 참여할 수 있어요';
+  if (r && (age < r.a1 || age > r.a2)) return `이 방은 ${ageTxt(r.a1, r.a2)}만 참여할 수 있어요`;
+  return 'ok';
+}
+function drawSheet() {
+  if (!S.sheet) { document.querySelectorAll('.dim,.sheet').forEach((e) => e.remove()); return; }
+  const s = S.sheet;
+  let dim = document.querySelector('.dim'), el = document.querySelector('.sheet');
+  const fresh = !el;
+  if (fresh) { dim = document.createElement('div'); dim.className = 'dim'; dim.dataset.act = 'closesheet'; el = document.createElement('div'); el.className = 'sheet'; }
+  if (s.name === 'pw' || s.name === 'code') {
+    const step = s.name === 'code' && s.code.length < 4 ? 'code' : 'pw';
+    const val = step === 'code' ? s.code : s.pw;
+    el.innerHTML = `<div class="grab"></div><h2>${step === 'code' ? '방 코드 4자리' : '비밀번호 4자리'}</h2>
+      <p class="meta" style="margin:-8px 0 0">${step === 'code' ? '방장에게 받은 코드를 입력하세요' : esc(s.title || '방장에게 받은 비번을 입력하세요')}</p>
+      <div class="pin">${[0, 1, 2, 3].map((i) => `<span class="${i === val.length ? 'f' : ''}">${val[i] ? (step === 'pw' ? '●' : esc(val[i])) : ''}</span>`).join('')}</div><p class="err">${esc(s.err || '')}</p>
+      ${step === 'code' ? `<input class="inp" id="codein" maxlength="4" placeholder="예) K7Q2" style="text-transform:uppercase;text-align:center;font-size:20px;letter-spacing:6px" value="${esc(s.code)}">`
+      : `<div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map((k) => k === '' ? '<span></span>' : `<button data-key="${k}" aria-label="${k === '⌫' ? '지우기' : k}">${k === '⌫' ? ic('delete') : k}</button>`).join('')}</div>`}`;
+  } else if (s.name === 'nick') {
+    const r = s.next?.room, p = S.page;
+    const fullM = r && (s.next.host ? r.half === 'F' : r.nm >= r.m), fullW = r && (s.next.host ? r.half === 'M' : r.nw >= r.w);
+    const st = nickOk(s);
+    const maxF = r && s.gender ? Math.max(0, (s.gender === 'M' ? r.m - r.nm : r.w - r.nw) - 1) : 0;
+    el.innerHTML = `<div class="grab"></div><h2>${r ? '이 방에서 쓸 정보' : '기본 정보'}</h2>
+      ${r ? `<p class="meta" style="margin:-8px 0 0">${esc(roomName(r))} · ${ageTxt(r.a1, r.a2)}</p>` : ''}
+      <label class="lbl">닉네임<input class="inp" id="nickin" maxlength="8" placeholder="최대 8자" value="${esc(s.nick)}"></label>
+      ${S.me.ver ? `<div class="note" style="align-items:center">${ic('shield-check')}<span style="color:var(--ink)"><b>${S.me.ver.gender === 'F' ? '여자' : '남자'} · 만 ${S.me.ver.age}세</b><br><span class="cap">PASS 본인인증 정보라 바꿀 수 없어요</span></span></div>`
+      : `<div class="lbl">성별<div class="seg two"><button data-g="F" class="${s.gender === 'F' ? 'on' : ''}" ${fullW ? 'disabled' : ''}>여자${fullW ? ' (마감)' : ''}</button><button data-g="M" class="${s.gender === 'M' ? 'on' : ''}" ${fullM ? 'disabled' : ''}>남자${fullM ? ' (마감)' : ''}</button></div></div>
+      <label class="lbl">나이<input class="inp" id="agein" type="number" inputmode="numeric" min="19" max="99" placeholder="만 나이" value="${esc(s.age)}"></label>`}
+      ${s.apply ? `<label class="lbl">방장에게 한 줄 소개<input class="inp" id="introin" maxlength="30" placeholder="예) 주말엔 한강 러닝해요" value="${esc(s.intro)}"></label>
+      <div class="lbl">함께 갈 친구<span class="cap">${!s.gender ? '성별을 먼저 골라 주세요.' : (s.gender === 'M' ? r.m - r.nm : r.w - r.nw) <= 0 ? `${s.gender === 'M' ? '남자' : '여자'} 자리가 없어요.` : `${s.gender === 'M' ? '남자' : '여자'} 자리가 ${maxF + 1}개 남아서 최대 ${maxF}명까지 함께 신청할 수 있어요.`}</span>
+        <div class="step"><button class="ib" data-fr="-1" aria-label="줄이기" ${s.friends <= 0 ? 'disabled' : ''}>${ic('minus')}</button><b>${s.friends ? `친구 ${s.friends}명` : '혼자'}</b><button class="ib" data-fr="1" aria-label="늘리기" ${s.friends >= maxF ? 'disabled' : ''}>${ic('plus')}</button></div></div>` : ''}
+      ${s.next?.host && r.half ? `<p class="cap" style="margin:0">반쪽 방이라 ${r.half === 'F' ? '여자' : '남자'}팀 방장으로 들어가요. 함께 온 친구 자리는 미리 채워져요.</p>` : ''}
+      <p class="err" id="nickerr">${st && st !== 'ok' ? esc(st) : ''}</p>
+      <button class="cta" data-act="donick" ${st === 'ok' ? '' : 'disabled'}>${s.apply ? '참여 신청' : r ? '입장하기' : '저장하기'}</button>`;
+  } else if (s.name === 'login') {
+    el.innerHTML = `<div class="grab"></div><span class="brand" style="font-size:30px">나어때?</span><h2>3초 만에 시작해요</h2>
+      <p class="meta" style="margin:-8px 0 0">방 구경은 로그인 없이 할 수 있어요. 참여·방 만들기·채팅은 로그인과 본인 인증 후에 할 수 있어요.</p>
+      <button class="cta" data-login="kakao" style="background:#FEE500;color:#191600">${ic('message-circle')}카카오로 시작하기</button>
+      <button class="cta" data-login="apple" style="background:#000;color:#fff">${ic('apple')}Apple로 시작하기</button>
+      <button class="cta ghost" data-login="phone">${ic('smartphone')}전화번호로 시작하기</button>
+      <span class="cap" style="text-align:center">프로토타입이라 실제 로그인은 되지 않고, 누르면 로그인된 것으로 처리돼요</span>`;
+  } else if (s.name === 'verify') {
+    if (s.busy) el.innerHTML = `<div class="grab"></div><div style="padding:30px 0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px"><div class="beat">${ic('shield-check')}</div><b style="font-size:18px">통신사 정보를 확인하고 있어요…</b></div>`;
+    else el.innerHTML = `<div class="grab"></div><h2>본인 인증이 필요해요</h2>
+      <p class="meta" style="margin:-8px 0 0">나이·성별을 속이지 못하게, 처음 한 번만 PASS로 인증해요. 인증된 나이·성별은 프로필에 자동으로 들어가고 바꿀 수 없어요.</p>
+      <div class="note">${ic('lock')}<span>이름·전화번호는 상대에게 보이지 않아요. 보이는 건 닉네임, 만 나이, 성별, 인증 배지뿐이에요.</span></div>
+      <div style="border:1.5px dashed var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px">
+        <span class="cap">프로토타입 테스트용 · 실제 앱에서는 이 칸 없이 통신사 정보가 자동으로 들어와요</span>
+        <div class="seg two"><button data-vg="F" class="${s.g === 'F' ? 'on' : ''}">여자</button><button data-vg="M" class="${s.g === 'M' ? 'on' : ''}">남자</button></div>
+        <input class="inp" id="byear" type="number" inputmode="numeric" placeholder="출생연도 (예: 1999)" value="${esc(s.y)}"></div>
+      <p class="err" id="vererr">${esc(s.err || '')}</p>
+      <button class="cta" data-act="dopass" style="background:#e5383b">${ic('smartphone')}PASS로 본인 인증하기</button>`;
+  } else if (s.name === 'needphoto') {
+    el.innerHTML = `<div class="grab"></div><h2>얼굴이 보이는 사진 1장이 꼭 필요해요</h2>
+      <p class="meta" style="margin:-8px 0 0">미팅은 실제로 만나는 자리라, 서로 알아볼 수 있는 사진이 있어야 해요. 사진은 공개 범위 설정에 따라 보여요.</p>
+      <div class="note">${ic('scan-face')}<span>셀카 얼굴 인증까지 하면 '얼굴' 배지가 붙고, 방장 수락률이 높아져요.</span></div>
+      <button class="cta" data-act="addphoto">${ic('image-plus')}사진 추가하기</button>`;
+  } else if (s.name === 'rules') {
+    el.innerHTML = `<div class="grab"></div><h2>공정한 온도 규칙</h2>
+      <ol class="rules" style="margin:0;padding-left:20px">
+        <li><b>매너와 호감을 따로 받아요.</b> 온도는 약속·예의 같은 매너만, 끌림은 하트로 따로 남겨요.</li>
+        <li><b>나쁜 평가는 이유가 꼭 있어야 해요.</b> "그냥 별로"는 없어요. 지각·무례·불쾌한 연락·노쇼 중에서 골라야 해요.</li>
+        <li><b>엇갈린 선택은 절반만 반영돼요.</b> 나를 골랐는데 내가 고르지 않은 사람이 준 평가는 50%만 반영돼요. 보복 평가를 막기 위해서예요.</li>
+        <li><b>혼자만 준 나쁜 평가는 보류돼요.</b> 같은 이유가 다른 미팅에서도 쌓여야 반영돼요. 노쇼는 출석 기록으로 확인해요.</li>
+        <li><b>한 번에 최대 ±0.6°까지만 움직여요.</b> 한 번의 미팅으로 온도가 크게 무너지지 않아요.</li>
+        <li><b>익명이고 늦게 반영돼요.</b> 모두 평가하거나 48시간이 지나면 한꺼번에 반영돼서, 누가 줬는지 알 수 없어요.</li>
+        <li><b>평가하는 사람도 평가돼요.</b> 늘 다른 사람들과 반대로 나쁘게 주는 사람은 평가 반영 비율이 낮아져요.</li>
+        <li><b>사진·나이·성별이 다르다는 신고는 따로 모아요.</b> 2명 이상이 신고하면 이용을 멈추고 다시 인증을 받아야 해요.</li>
+        <li><b>계정이 남에게 넘어가지 않게 지켜요.</b> 새 기기 로그인, 번호 변경, 신고 누적, 오랜 미접속 뒤에는 본인인증을 다시 받아요. 가입 때 인증한 생년월일·성별과 다르면 통과할 수 없어요.</li>
+        <li><b>하트는 직접 만난 사람에게만 보내요.</b> 한 미팅에 한 사람당 한 번만 보낼 수 있어서 랭킹을 부풀릴 수 없어요.</li></ol>
+      <button class="cta" data-act="closesheet">확인</button>`;
+  } else if (s.name === 'place') {
+    el.innerHTML = `<div class="grab"></div><h2>어디 방을 볼까요?</h2><div class="placelist">${['전체 지역', ...PLACES].map((pl) => `<button data-place="${pl}" class="${S.place === pl ? 'on' : ''}">${ic(pl === '전체 지역' ? 'globe' : 'map-pin', 'style="width:20px;height:20px"')}${pl}<span style="flex:1"></span><span class="meta">${pl === '전체 지역' ? S.rooms.length : S.rooms.filter((r) => r.place === pl).length}개</span></button>`).join('')}</div>`;
+  }
+  if (fresh) $('#app').append(dim, el);
+  icons();
+  if (s.name !== 'nick' || fresh) el.querySelector('input')?.focus({ preventScroll: true });
+}
+function updateNick() {
+  const s = S.sheet, st = nickOk(s), e = $('#nickerr'), b = document.querySelector('[data-act=donick]');
+  if (e) e.textContent = st && st !== 'ok' ? st : ''; if (b) b.disabled = st !== 'ok';
+}
+/* 번호 누를 때는 칸과 안내문만 바꿔서 화면이 깜빡이지 않게 */
+function updatePin() {
+  const s = S.sheet, spans = document.querySelectorAll('.sheet .pin span');
+  spans.forEach((sp, i) => { sp.textContent = s.pw[i] ? '●' : ''; sp.classList.toggle('f', i === s.pw.length); });
+  const er = document.querySelector('.sheet .err'); if (er) er.textContent = s.err || '';
+}
+
+/* ---------- 재인증 (당근식 2단계) ---------- */
+const CARRIERS = ['SKT', 'KT', 'LG U+', 'SKT 알뜰폰', 'KT 알뜰폰', 'LG U+ 알뜰폰'];
+const REASON_TITLE = {
+  device: '새로운 로그인 환경이 감지되어\n본인인증이 필요해요',
+  report: '계정 확인을 위해\n본인인증을 다시 해 주세요',
+  idle: '오랜만에 오셨네요\n본인인증을 다시 해 주세요',
+  phone: '휴대폰 번호가 바뀌어\n본인인증이 필요해요'
+};
+const RA = { step: 'form', why: 'device', carrier: '', b6: '', g1: '', name: '', code: '', left: 180, err: '', timer: null, sent: '' };
+function openReauth(why) {
+  Object.assign(RA, { step: 'form', why, carrier: '', b6: '', g1: '', name: '', code: '', left: 180, err: '', sent: '' });
+  clearInterval(RA.timer); drawReauth();
+}
+function closeReauth() { clearInterval(RA.timer); document.querySelector('.ra')?.remove(); }
+const raPhone = () => S.me.phone || '010••••5678';
+const formOk = () => RA.carrier && /^\d{6}$/.test(RA.b6) && /^[1-4]$/.test(RA.g1) && RA.name.trim().length >= 2;
+function drawReauth() {
+  let el = document.querySelector('.ra');
+  const fresh = !el; if (fresh) { el = document.createElement('section'); el.className = 'ra'; el.setAttribute('role', 'dialog'); }
+  else el.style.animation = 'none';
+  const top = `<header class="top" style="padding-left:6px"><button class="ib" data-ra="back" aria-label="뒤로">${ic('chevron-left')}</button></header>`;
+  if (RA.step === 'form') {
+    el.innerHTML = `${top}<div class="rb">
+      <h1>${REASON_TITLE[RA.why]}</h1>
+      <label>휴대폰번호<input class="in lock" value="${esc(raPhone())}" readonly aria-readonly="true"></label>
+      <label>통신사<select class="in" id="ra-carrier"><option value="">통신사 선택</option>${CARRIERS.map((c) => `<option ${RA.carrier === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      <div class="fl"><span id="ra-bl">생년월일</span><div class="in" role="group" aria-labelledby="ra-bl">
+        <input id="ra-b6" inputmode="numeric" maxlength="6" placeholder="생년월일 6자리" value="${esc(RA.b6)}" style="flex:1" aria-label="생년월일 6자리">
+        <span style="color:var(--lkt)">-</span>
+        <input id="ra-g1" inputmode="numeric" maxlength="1" placeholder="●" value="${esc(RA.g1)}" style="width:22px;text-align:center" aria-label="주민등록번호 뒷자리 첫 숫자">
+        <span class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</span></div></div>
+      <label>이름<input class="in" id="ra-name" maxlength="20" placeholder="이름" value="${esc(RA.name)}" autocomplete="off"></label>
+      <p class="er" id="ra-er">${esc(RA.err)}</p>
+      <button class="go" data-ra="next" ${formOk() ? '' : 'disabled'}>다음</button>
+      <button class="help" data-ra="help">본인인증에 어려움이 있나요?</button></div>`;
+  } else if (RA.step === 'code') {
+    const mm = String(Math.floor(RA.left / 60)).padStart(2, '0'), ss = String(RA.left % 60).padStart(2, '0'), out = RA.left <= 0;
+    el.innerHTML = `${top}<div class="rb">
+      <h1>문자로 전송된\n인증번호를 입력해 주세요</h1>
+      <div class="in" ${out ? 'style="background:var(--lk);border-color:var(--lk)"' : ''}><input id="ra-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="인증번호" value="${esc(RA.code)}" style="flex:1" aria-label="인증번호 6자리" ${out ? 'disabled' : ''}><span class="tm ${out ? 'out' : ''}" id="ra-tm" aria-live="polite">${mm}:${ss}</span></div>
+      <p class="er" id="ra-er">${esc(out ? '입력 시간이 지났어요. 인증번호를 다시 받아 주세요.' : RA.err)}</p>
+      ${out ? `<button class="go" data-ra="resend">인증번호 다시 받기</button>` : `<button class="go" data-ra="confirm" ${RA.code.length === 6 ? '' : 'disabled'}>확인</button>`}
+      <button class="help" data-ra="nocode">인증번호가 오지 않나요?</button>
+      <p class="sample" style="text-align:center;padding:0">프로토타입 테스트용 인증번호: ${RA.sent}</p></div>`;
+  }
+  if (fresh) $('#app').append(el);
+  icons();
+}
+function startCode() {
+  RA.step = 'code'; RA.code = ''; RA.err = ''; RA.left = 180; RA.sent = String(Math.floor(100000 + Math.random() * 900000));
+  drawReauth(); setTimeout(() => $('#ra-code')?.focus(), 50);
+  clearInterval(RA.timer);
+  RA.timer = setInterval(() => {
+    RA.left--;
+    if (RA.left <= 0) { clearInterval(RA.timer); drawReauth(); return; }
+    const t = $('#ra-tm'); if (t) t.textContent = `${String(Math.floor(RA.left / 60)).padStart(2, '0')}:${String(RA.left % 60).padStart(2, '0')}`;
+  }, 1000);
+}
+function raCheckId() {
+  /* 가입 때 PASS로 확인한 나이·성별과 맞는지 비교 */
+  const yy = +RA.b6.slice(0, 2), g1 = +RA.g1, year = (g1 <= 2 ? 1900 : 2000) + yy;
+  const mm = +RA.b6.slice(2, 4), dd = +RA.b6.slice(4, 6);
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return '생년월일을 다시 확인해 주세요.';
+  const gender = g1 % 2 ? 'M' : 'F', now = new Date();
+  let age = now.getFullYear() - year; if (now.getMonth() + 1 < mm || (now.getMonth() + 1 === mm && now.getDate() < dd)) age--;
+  if (S.me.ver && (S.me.ver.gender !== gender || Math.abs(S.me.ver.age - age) > 1)) return '가입할 때 인증한 정보와 달라요. 명의자 본인만 인증할 수 있어요.';
+  if (age < 19) return '만 19세 이상만 이용할 수 있어요.';
+  return '';
+}
+document.addEventListener('input', (e) => {
+  if (!e.target.closest('.ra')) return;
+  const id = e.target.id, v = e.target.value;
+  if (id === 'ra-b6') { e.target.value = v.replace(/\D/g, '').slice(0, 6); RA.b6 = e.target.value; if (RA.b6.length === 6) $('#ra-g1')?.focus(); }
+  if (id === 'ra-g1') { e.target.value = v.replace(/[^1-4]/g, '').slice(0, 1); RA.g1 = e.target.value; if (RA.g1) $('#ra-name')?.focus(); }
+  if (id === 'ra-name') RA.name = v;
+  if (id === 'ra-code') { e.target.value = v.replace(/\D/g, '').slice(0, 6); RA.code = e.target.value; RA.err = ''; const er = $('#ra-er'); if (er) er.textContent = ''; const b = document.querySelector('[data-ra=confirm]'); if (b) b.disabled = RA.code.length !== 6; return; }
+  RA.err = ''; const er = $('#ra-er'); if (er) er.textContent = '';
+  const b = document.querySelector('[data-ra=next]'); if (b) b.disabled = !formOk();
+});
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'ra-carrier') return;
+  RA.carrier = e.target.value; const b = document.querySelector('[data-ra=next]'); if (b) b.disabled = !formOk();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Backspace' && e.target.id === 'ra-g1' && !e.target.value) $('#ra-b6')?.focus();
+  if (e.key === 'Enter' && e.target.closest('.ra')) { const b = document.querySelector('.ra .go'); if (b && !b.disabled) b.click(); }
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ra],[data-reauth]'); if (!b || b.disabled) return;
+  if (b.dataset.reauth) { if (!S.me.login) return toast('로그인 후에 체험할 수 있어요'); return openReauth(b.dataset.reauth); }
+  const a = b.dataset.ra;
+  if (a === 'back') { if (RA.step === 'code') { clearInterval(RA.timer); RA.step = 'form'; drawReauth(); } else closeReauth(); }
+  else if (a === 'next') { const er = raCheckId(); if (er) { RA.err = er; return drawReauth(); } startCode(); toast(`${raPhone()}로 인증번호를 보냈어요`); }
+  else if (a === 'confirm') {
+    if (RA.code !== RA.sent) { RA.err = '인증번호가 맞지 않아요. 다시 확인해 주세요.'; return drawReauth(); }
+    const d = new Date(); S.me.reauthAt = `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; save();
+    closeReauth(); toast('본인인증이 완료됐어요'); renderView();
+  }
+  else if (a === 'resend' || a === 'nocode') { startCode(); toast('인증번호를 다시 보냈어요'); }
+  else if (a === 'help') toast('고객센터 채팅으로 연결돼요 (프로토타입)');
+});
+
+/* ---------- 미팅 진행 로직 ---------- */
+const person = (name, i, a1, a2) => { const lo = Math.max(a1, 19), hi = Math.max(lo, Math.min(a2, lo + 15)); return { name, color: COLORS[(i * 3 + 1) % 8], intro: INTRO[i % INTRO.length], age: lo + (i * 2) % (hi - lo + 1), temp: 36.5 + ((i * 37 + name.length * 11) % 90) / 10, ver: true, face: i % 3 !== 1, photo: face(i + name.length, MEN.includes(name) ? 'M' : 'F') }; };
+function enterLobby(room, host, friends = 0) {
+  const me = { name: S.me.nick, color: '#DB1A6E', me: true, host, age: S.me.age, photo: S.photos[0], ver: !!S.me.ver, face: !!S.me.face };
+  const p = { name: 'lobby', room, host, men: [], women: [], requests: [] };
+  const myK = S.me.gender === 'F' ? 'women' : 'men';
+  p[myK].push(me);
+  const pool = { men: MEN.filter((x) => x !== S.me.nick).map((n, i) => person(n, i, room.a1, room.a2)), women: WOMEN.filter((x) => x !== S.me.nick).map((n, i) => person(n, i + 2, room.a1, room.a2)) };
+  const cap = { men: room.m, women: room.w };
+  const addTo = (k, tag) => { if (p[k].length < cap[k] && pool[k].length) p[k].push({ ...pool[k].shift(), tag }); };
+  for (let i = 0; i < friends; i++) addTo(myK, '나와 함께 신청');
+  if (host && room.half) while (p[myK].length < cap[myK] && pool[myK].length) addTo(myK, '함께 온 친구');
+  if (!host) { while (p.men.length < Math.min(cap.men, room.nm + (myK === 'men' ? 1 + friends : 0)) && pool.men.length) addTo('men'); while (p.women.length < Math.min(cap.women, room.nw + (myK === 'women' ? 1 + friends : 0)) && pool.women.length) addTo('women'); }
+  const sync = () => { room.nm = p.men.length; room.nw = p.women.length; };
+  sync(); p.pool = pool; p.cap = cap; p.sync = sync;
+  openPage(p);
+  clearInterval(S.timer);
+  if (host && room.open) {
+    /* 공개방 방장: 모르는 사람들의 참여 신청이 들어옴 */
+    S.timer = setInterval(() => {
+      if (S.page !== p) return clearInterval(S.timer);
+      const need = ['men', 'women'].filter((k) => p[k].length < cap[k] && pool[k].length > 1);
+      if (!need.length || p.requests.length >= 4) return;
+      const k = need[Math.floor(Math.random() * need.length)], left = cap[k] - p[k].length - p.requests.filter((q) => q.k === k).reduce((a, q) => a + 1 + q.friends, 0);
+      if (left < 1) return;
+      const fr = Math.min(left - 1, Math.random() < 0.5 ? Math.floor(Math.random() * 3) : 0, pool[k].length - 1);
+      p.requests.push({ ...pool[k].shift(), k, gender: k === 'men' ? 'M' : 'F', friends: Math.max(0, fr) });
+      drawPage();
+    }, 1800);
+    return;
+  }
+  S.timer = setInterval(() => {
+    if (S.page !== p) return clearInterval(S.timer);
+    const k = p.men.length < cap.men && (p.men.length / cap.men <= p.women.length / cap.women || p.women.length >= cap.women) ? 'men' : 'women';
+    if (p[k].length >= cap[k]) return clearInterval(S.timer);
+    addTo(k); room.nm = p.men.length; room.nw = p.women.length; drawPage();
+  }, 1100);
+}
+function startPick(prev) { clearInterval(S.timer); openPage({ ...prev, name: 'pick', sel: null }); }
+function submitPick() {
+  const p = S.page, opp = S.me.gender === 'F' ? p.men : p.women, same = (S.me.gender === 'F' ? p.women : p.men).filter((x) => !x.me);
+  const w = { ...p, name: 'wait', done: 1 }; openPage(w);
+  S.timer = setInterval(() => {
+    if (S.page !== w) return clearInterval(S.timer);
+    w.done++; drawPage();
+    if (w.done >= p.room.m + p.room.w) {
+      clearInterval(S.timer);
+      const crush = Math.random() < 0.6 ? p.sel : Math.floor(Math.random() * opp.length);
+      const matched = p.sel >= 0 && crush === p.sel, partner = opp[p.sel];
+      const couples = []; if (matched) couples.push([{ name: S.me.nick, color: '#DB1A6E' }, partner]);
+      const other = opp.find((_, i) => !(matched && i === p.sel)); if (same[0] && other && Math.random() < 0.7) couples.push([same[0], other]);
+      const d = new Date(); S.history.unshift({ title: roomName(p.room), when: `${d.getMonth() + 1}월 ${d.getDate()}일`, matched, partner: partner?.name || '' }); save();
+      const pickedMe = opp.filter((o, i) => (matched && i === p.sel) || (i !== p.sel && Math.random() < 0.35)).map((o) => o.name);
+      setTimeout(() => openPage({ ...p, name: 'result', matched, partner, couples, pickedMe }), 500);
+    }
+  }, 600);
+}
+
+/* ---------- 이벤트 ---------- */
+function findRoom(code) { return S.rooms.find((r) => r.code === code.toUpperCase()); }
+function needNick(next, apply = false) {
+  if (next) {
+    if (!S.me.login) { S.after = { next, apply }; return openSheet({ name: 'login' }); }
+    if (!S.me.ver) { S.after = { next, apply }; return openSheet({ name: 'verify', g: '', y: '' }); }
+    if (!S.photos.length) { S.after = { next, apply }; return openSheet({ name: 'needphoto' }); }
+  }
+  S.after = null;
+  const r = next?.room; let g = S.me.gender || '';
+  if (r && !next.host && ((g === 'M' && r.nm >= r.m) || (g === 'F' && r.nw >= r.w))) g = '';
+  if (r && next.host && r.half) g = r.half;
+  openSheet({ name: 'nick', nick: S.me.nick || '', gender: g, age: S.me.age || '', next, apply, intro: '', friends: 0 });
+}
+function keyIn(k) {
+  const s = S.sheet; if (k === '⌫') { s.pw = s.pw.slice(0, -1); s.err = ''; return updatePin(); }
+  if (s.pw.length >= 4) return; s.pw += k; s.err = ''; updatePin();
+  if (s.pw.length === 4) setTimeout(() => {
+    const room = s.room || findRoom(s.code);
+    if (!room || room.pw !== s.pw) { s.pw = ''; s.err = '비밀번호가 맞지 않아요. 다시 입력해 주세요.'; return updatePin(); }
+    needNick({ room, host: false });
+  }, 200);
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-tab],[data-filter],[data-room],[data-act],[data-step],[data-pl],[data-age],[data-key],[data-g],[data-sel],[data-chat],[data-place],[data-open],[data-half],[data-fr],[data-acc],[data-rej],[data-view],[data-scope],[data-rg],[data-rp],[data-rv],[data-why],[data-heart],[data-vg],[data-login],[data-prof]'); if (!t || t.disabled) return;
+  const d = t.dataset, p = S.page;
+  if (d.act === 'addphoto') { if (S.photos.length >= MAXPH) return toast(`사진은 ${MAXPH}장까지 올릴 수 있어요`); picker.click(); }
+  else if (d.view !== undefined) { if (S.photos.length) openViewer(+d.view); }
+  else if (d.scope) { S.me.scope = d.scope; save(); renderView(); }
+  else if (d.prof !== undefined) { const x = S.rankList[+d.prof]; if (x.me) { S.tab = 'me'; renderView(); } else openPage({ name: 'prof', x }); }
+  else if (d.login) {
+    S.me.login = d.login; save(); toast(`${{ kakao: '카카오', apple: 'Apple', phone: '전화번호' }[d.login]}로 로그인했어요`); closeSheet(); renderView();
+    if (S.after) { const a2 = S.after; needNick(a2.next, a2.apply); }
+  }
+  else if (d.vg) { S.sheet.g = d.vg; drawSheet(); }
+  else if (d.rg) { S.rankG = d.rg; renderView(); }
+  else if (d.rp) { S.rankP = d.rp; renderView(); }
+  else if (d.rv) { const [i, v] = d.rv.split(':'); const x = p.r[p.others[+i].name]; x.v = v; if (v !== 'bad') x.why = []; drawPage(); }
+  else if (d.why) { const [i, w] = d.why.split(':'); const x = p.r[p.others[+i].name]; x.why = x.why.includes(w) ? x.why.filter((y) => y !== w) : [...x.why, w]; drawPage(); }
+  else if (d.heart) { const x = p.r[p.others[+d.heart].name]; x.heart = !x.heart; drawPage(); }
+  else if (d.tab) { S.tab = d.tab; closePage(); }
+  else if (d.open !== undefined) { p.open = d.open === '1'; if (!p.open) p.half = ''; drawPage(); }
+  else if (d.half !== undefined) { p.half = d.half; drawPage(); }
+  else if (d.fr) { S.sheet.friends = Math.max(0, S.sheet.friends + +d.fr); drawSheet(); }
+  else if (d.acc !== undefined || d.rej !== undefined) {
+    const i = +(d.acc ?? d.rej), q = p.requests[i]; p.requests.splice(i, 1);
+    if (d.acc !== undefined) {
+      p[q.k].push({ ...q, tag: q.age + '세 · 신청 수락' });
+      for (let j = 0; j < q.friends && p.pool[q.k].length; j++) p[q.k].push({ ...p.pool[q.k].shift(), tag: `${q.name}의 친구` });
+      p.sync(); toast(`${q.name}님${q.friends ? ` 외 ${q.friends}명` : ''}을 수락했어요`);
+    } else toast('신청을 거절했어요. 상대에게는 정중하게 안내돼요');
+    drawPage();
+  }
+  else if (d.filter) { S.filter = d.filter; renderView(); }
+  else if (d.place) { S.place = d.place; closeSheet(); renderView(); }
+  else if (d.room) openPage({ name: 'room', room: S.rooms.find((r) => r.id == d.room) });
+  else if (d.chat) openPage({ name: 'chat', i: +d.chat });
+  else if (d.step) { const [k, dv] = d.step.split(':'); p[k] = Math.min(MAXN, Math.max(1, p[k] + +dv)); if (p.same) { p.m = p.w = p[k]; } drawPage(); }
+  else if (d.pl) { p.place = d.pl; drawPage(); }
+  else if (d.age) { const [a, b] = d.age.split('-').map(Number); p.a1 = a; p.a2 = b; drawPage(); }
+  else if (d.sel !== undefined) { p.sel = +d.sel; drawPage(); }
+  else if (d.key !== undefined) keyIn(d.key);
+  else if (d.g) { const s = S.sheet; s.gender = d.g; const r = s.next?.room; if (r && s.apply) s.friends = Math.min(s.friends, Math.max(0, (d.g === 'M' ? r.m - r.nm : r.w - r.nw) - 1)); drawSheet(); }
+  else {
+    const a = d.act;
+    if (a === 'close') closePage();
+    else if (a === 'leave') { clearInterval(S.timer); closePage(); }
+    else if (a === 'closesheet') closeSheet();
+    else if (a === 'placesheet') openSheet({ name: 'place' });
+    else if (a === 'rules') openSheet({ name: 'rules' });
+    else if (a === 'verify') openSheet({ name: 'verify', g: '', y: '' });
+    else if (a === 'login') { S.after = null; openSheet({ name: 'login' }); }
+    else if (a === 'logout') { S.me.login = null; save(); renderView(); toast('로그아웃했어요'); }
+    else if (a === 'face') { if (!S.photos.length) return openSheet({ name: 'needphoto' }); selfie.click(); }
+    else if (a === 'noop') {}
+    else if (a === 'report') toast('신고가 접수됐어요. 운영팀이 24시간 안에 확인해요');
+    else if (a === 'findroom') { S.place = p.x.place; S.tab = 'home'; S.filter = '전체'; closePage(); }
+    else if (a === 'dopass') {
+      const s = S.sheet, y = +s.y, age = new Date().getFullYear() - y - 1;
+      if (!s.g || !y) { s.err = '테스트용 성별과 출생연도를 넣어 주세요'; return drawSheet(); }
+      if (age < 19) { s.err = '만 19세 이상만 이용할 수 있어요'; return drawSheet(); }
+      if (age > 90) { s.err = '출생연도를 다시 확인해 주세요'; return drawSheet(); }
+      s.busy = true; drawSheet();
+      setTimeout(() => {
+        S.me.ver = { gender: s.g, age }; S.me.gender = s.g; S.me.age = String(age); save(); renderView();
+        toast('본인 인증이 끝났어요'); closeSheet();
+        if (S.after) { const a2 = S.after; needNick(a2.next, a2.apply); }
+      }, 1300);
+    }
+    else if (a === 'rate') {
+      const all = [...p.men, ...p.women].filter((x) => !x.me);
+      const others = all.map((o) => ({ ...o, opp: (S.me.gender === 'F') === p.men.includes(o) }));
+      openPage({ name: 'rate', back: p, others, r: Object.fromEntries(others.map((o) => [o.name, { v: '', why: [], heart: false }])) });
+    }
+    else if (a === 'sendrate') {
+      /* 내가 보낸 하트는 상대 랭킹에 반영 */
+      p.others.forEach((o) => { if (p.r[o.name].heart) S.given[o.name] = (S.given[o.name] || 0) + 1; });
+      /* 시뮬레이션: 다른 사람들이 나를 평가 → 공정 규칙 적용 */
+      const back = p.back, myPick = back.sel >= 0 ? (S.me.gender === 'F' ? back.men : back.women)[back.sel]?.name : null;
+      const rejectedByMe = (back.pickedMe || []).filter((n) => n !== myPick);
+      let d = 0, half = 0, held = 0, bad = {};
+      p.others.forEach((o) => {
+        const rej = rejectedByMe.includes(o.name), r = Math.random();
+        const v = rej ? (r < 0.4 ? 'bad' : r < 0.7 ? 'ok' : 'good') : (r < 0.08 ? 'bad' : r < 0.33 ? 'ok' : 'good');
+        const w = rej ? 0.5 : 1; if (rej) half++;
+        if (v === 'good') d += 0.3 * w;
+        if (v === 'bad') { const why = REASONS[Math.floor(Math.random() * 3)]; (bad[why] = bad[why] || []).push(w); }
+      });
+      Object.values(bad).forEach((ws) => { if (ws.length >= 2) ws.forEach((w) => { d -= 0.4 * w; }); else held++; });
+      d = Math.max(-0.6, Math.min(0.6, Math.round(d * 10) / 10));
+      const notes = [];
+      if (half) notes.push(`엇갈린 선택 ${half}명의 평가는 절반만 반영`);
+      if (held) notes.push(`혼자만 준 나쁜 평가 ${held}건은 보류`);
+      if (Math.abs(d) === 0.6) notes.push('한 번에 바뀔 수 있는 최대치(±0.6°)까지만 반영');
+      const hearts = (S.me.gender === 'F' ? back.men : back.women).filter((o) => (back.pickedMe || []).includes(o.name) || Math.random() < 0.25).length;
+      S.me.temp = Math.round((S.me.temp + d) * 10) / 10; S.me.hearts += hearts;
+      const dt = new Date(); S.tlog.unshift({ d, room: roomName(back.room), when: `${dt.getMonth() + 1}/${dt.getDate()}`, notes });
+      save(); back.rated = true; openPage(back);
+      toast(`평가를 보냈어요 · 내 온도 ${d >= 0 ? '+' : ''}${d.toFixed(1)}° · 하트 ${hearts}개`);
+    }
+    else if (a === 'create') openPage({ name: 'create', open: true, half: '', place: S.place === '전체 지역' ? '' : S.place, m: 2, w: 2, same: true, a1: 24, a2: 29, title: '', pw: '' });
+    else if (a === 'apply') needNick({ room: p.room, host: false }, true);
+    else if (a === 'same') { p.same = !p.same; if (p.same) p.w = p.m; drawPage(); }
+    else if (a === 'code') openSheet({ name: 'code', code: '', pw: '' });
+    else if (a === 'bell') toast('새 알림이 없어요');
+    else if (a === 'joinroom') openSheet({ name: 'pw', room: p.room, pw: '', title: roomName(p.room) });
+    else if (a === 'docreate') {
+      if (!createOk(p)) return;
+      const code = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+      const room = { id: Date.now(), code, open: p.open, half: p.open ? (p.half || null) : null, pw: p.open ? '' : p.pw, title: p.title.trim() || '새 미팅방', place: p.place.trim(), m: p.m, w: p.w, nm: 0, nw: 0, a1: p.a1, a2: p.a2, time: '방금 전', c: S.rooms.length };
+      S.rooms.unshift(room); needNick({ room, host: true });
+    }
+    else if (a === 'donick') { const s = S.sheet; if (nickOk(s) !== 'ok') return; S.me = { ...S.me, nick: s.nick.trim(), gender: s.gender, age: s.age }; save(); closeSheet();
+      if (s.apply) {
+        const ap = { name: 'applied', room: s.next.room, friends: s.friends, state: 'wait' }; openPage(ap);
+        setTimeout(() => { if (S.page !== ap) return; if (Math.random() < 0.85) { toast('참여가 수락됐어요!'); enterLobby(ap.room, false, ap.friends); } else { ap.state = 'no'; drawPage(); } }, 2600);
+      } else if (s.next) enterLobby(s.next.room, s.next.host); else renderView(); }
+    else if (a === 'editme') needNick(null);
+    else if (a === 'copy') { const txt = p.room.open ? `[미팅방] ${roomName(p.room)} (${ageTxt(p.room.a1, p.room.a2)})\n앱에서 코드 ${p.room.code} 검색 후 참여 신청해 줘!` : `[미팅방] ${roomName(p.room)} (${ageTxt(p.room.a1, p.room.a2)})\n방 코드 ${p.room.code} / 비번 ${p.room.pw}`; const fb = () => toast(p.room.open ? `초대 코드 ${p.room.code}` : `코드 ${p.room.code} · 비번 ${p.room.pw}`); try { navigator.clipboard.writeText(txt).then(() => toast('초대 문구를 복사했어요'), fb); } catch (err) { fb(); } }
+    else if (a === 'startpick') startPick(p);
+    else if (a === 'submitpick') submitPick();
+    else if (a === 'round2') startPick(p);
+    else if (a === 'openchat') {
+      let i = S.chats.findIndex((c) => c.name === p.partner.name);
+      if (i < 0) { S.chats.unshift({ name: p.partner.name, color: p.partner.color, photo: p.partner.photo, room: roomName(p.room), msgs: [{ me: false, t: '안녕하세요! 저도 골랐어요 :)' }] }); i = 0; S.unread++; save(); }
+      openPage({ name: 'chat', i });
+    }
+    else if (a === 'reset') { S.history = []; S.chats = []; S.photos = []; savePhotos(); S.tlog = []; S.given = {}; S.me = { nick: '', gender: '', age: '', temp: 36.5, hearts: 0, ver: null, face: false, login: S.me.login }; save(); renderView(); toast('기록을 지웠어요'); }
+  }
+});
+document.addEventListener('input', (e) => {
+  const p = S.page, id = e.target.id, v = e.target.value;
+  if (id === 'f-place') { p.place = v; refreshCreate(); document.querySelectorAll('[data-pl]').forEach((b) => b.classList.toggle('on', b.dataset.pl === v)); }
+  if (id === 'f-title') { p.title = v; refreshCreate(); }
+  if (id === 'f-a1' || id === 'f-a2') { p[id === 'f-a1' ? 'a1' : 'a2'] = +v || 0; refreshCreate(); document.querySelectorAll('[data-age]').forEach((b) => b.classList.toggle('on', b.dataset.age === `${p.a1}-${p.a2}`)); }
+  if (id === 'f-pw') { e.target.value = v.replace(/\D/g, '').slice(0, 4); p.pw = e.target.value; refreshCreate(); }
+  if (id === 'nickin') { S.sheet.nick = v; updateNick(); }
+  if (id === 'agein') { S.sheet.age = v.replace(/\D/g, '').slice(0, 2); updateNick(); }
+  if (id === 'introin') S.sheet.intro = v;
+  if (id === 'byear') S.sheet.y = v.replace(/\D/g, '').slice(0, 4);
+  if (id === 'codein') {
+    const c = v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); e.target.value = c; S.sheet.code = c;
+    if (c.length === 4) {
+      const r = findRoom(c);
+      if (r && r.open) { closeSheet(); openPage({ name: 'room', room: r }); return; }
+      if (!r) { S.sheet.err = '없는 방 코드예요. 다시 확인해 주세요.'; S.sheet.code = ''; } else { S.sheet.err = ''; S.sheet.title = roomName(r); }
+      drawSheet();
+    }
+  }
+});
+document.addEventListener('submit', (e) => {
+  if (e.target.id !== 'chatform') return; e.preventDefault();
+  const inp = $('#chatin'), t = inp.value.trim(); if (!t) return;
+  const c = S.chats[S.page.i]; c.msgs.push({ me: true, t }); save(); drawPage(); $('#chatin')?.focus();
+  setTimeout(() => { c.msgs.push({ me: false, t: ['ㅎㅎ 좋아요!', '다음 주에 커피 어때요?', '오늘 재밌었어요 :)'][c.msgs.length % 3] }); save(); if (S.page?.name === 'chat') { drawPage(); } }, 1200);
+});
+
+renderView();
+}
+</script>
+</body>
+</html>
