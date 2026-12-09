@@ -59,17 +59,6 @@ async function hydratePhotos(root = document) {
   }
   els.forEach((e) => { const u = PH[e.dataset.ph]; if (u) e.outerHTML = `<img src="${u}" alt="" class="avimg">`; });
 }
-function shrink(file) {
-  return new Promise((ok) => {
-    const rd = new FileReader();
-    rd.onload = () => { const im = new Image(); im.onload = () => {
-      const k = Math.min(1, 1080 / Math.max(im.width, im.height)), c = document.createElement('canvas');
-      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); c.toBlob((b) => ok(b), 'image/jpeg', 0.82); };
-      im.onerror = () => ok(null); im.src = rd.result; };
-    rd.onerror = () => ok(null); rd.readAsDataURL(file);
-  });
-}
 const picker = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true, hidden: true });
 document.body.append(picker);
 picker.addEventListener('change', async () => {
@@ -79,14 +68,13 @@ picker.addEventListener('change', async () => {
   const cur = S.onboard ? S.onboard.photos : (S.me?.photos || []);
   const room = MAXPH - cur.length;
   if (room <= 0) return toast(`사진은 ${MAXPH}장까지 올릴 수 있어요`);
-  toast('사진을 올리고 있어요…');
-  const added = [];
-  for (const f of files.slice(0, room)) {
-    const blob = await shrink(f); if (!blob) continue;
-    const path = `${S.user.id}/${Date.now()}${Math.random().toString(36).slice(2, 6)}.jpg`;
-    const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
-    if (error) { toast(errMsg(error)); continue; }
-    added.push(path); PH[path] = URL.createObjectURL(blob);
+  const added = [], pick = files.slice(0, room);
+  for (let i = 0; i < pick.length; i++) {
+    const url = URL.createObjectURL(pick[i]);
+    const cut = await window.cropImage(url, { index: i, total: pick.length, ratio: 1 });
+    URL.revokeObjectURL(url);
+    if (!cut || !cut.blob) continue;
+    const path = await uploadBlob(cut.blob); if (path) added.push(path);
   }
   if (!added.length) return;
   if (S.onboard) { S.onboard.photos.push(...added); drawPage(); return; }
@@ -94,6 +82,12 @@ picker.addEventListener('change', async () => {
   toast(`사진 ${added.length}장을 추가했어요`);
   if (S.after) { const a = S.after; S.after = null; closeSheet(); a(); }
 });
+async function uploadBlob(blob) {
+  const path = `${S.user.id}/${Date.now()}${Math.random().toString(36).slice(2, 6)}.jpg`;
+  const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+  if (error) { toast(errMsg(error)); return null; }
+  PH[path] = URL.createObjectURL(blob); return path;
+}
 async function savePhotos(list) {
   const { data, error } = await sb.from('meet_profiles').update({ photos: list }).eq('id', S.user.id).select().single();
   if (error) { toast(errMsg(error)); return false; }
@@ -720,11 +714,11 @@ function openViewer(i) {
     <div style="position:relative;flex:1;display:flex;min-height:0"><div class="track" id="track">${list.map((ph) => `<figure>${avIn({ photo: ph })}</figure>`).join('')}</div>
     <button class="vnav" data-vact="prev" aria-label="이전 사진" style="left:8px">${ic('chevron-left')}</button><button class="vnav" data-vact="next" aria-label="다음 사진" style="right:8px">${ic('chevron-right')}</button></div>
     <div class="dots" id="vdots">${list.map(() => '<i></i>').join('')}</div>
-    <div class="vfoot"><button data-vact="rep" id="vrep">${ic('star')}<span>대표 사진으로</span></button><button data-vact="del">${ic('trash-2')}삭제</button></div>`;
+    <div class="vfoot"><button data-vact="crop">${ic('crop')}자르기</button><button data-vact="rep" id="vrep">${ic('star')}<span>대표로</span></button><button data-vact="del">${ic('trash-2')}삭제</button></div>`;
   $('#app').append(v); icons(); hydratePhotos(v);
   const tr = v.querySelector('#track');
   const cur = () => Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth));
-  const sync = () => { const c = cur(); v.querySelector('#vcount').textContent = `${c + 1} / ${list.length}`; v.querySelectorAll('#vdots i').forEach((d, j) => d.classList.toggle('on', j === c)); const rb = v.querySelector('#vrep'); rb.disabled = c === 0; rb.lastChild.textContent = c === 0 ? '지금 대표 사진' : '대표 사진으로'; };
+  const sync = () => { const c = cur(); v.querySelector('#vcount').textContent = `${c + 1} / ${list.length}`; v.querySelectorAll('#vdots i').forEach((d, j) => d.classList.toggle('on', j === c)); const rb = v.querySelector('#vrep'); rb.disabled = c === 0; rb.lastChild.textContent = c === 0 ? '지금 대표' : '대표로'; };
   tr.addEventListener('scroll', () => requestAnimationFrame(sync), { passive: true });
   v.go = (j) => tr.scrollTo({ left: Math.max(0, Math.min(list.length - 1, j)) * tr.clientWidth, behavior: 'smooth' });
   v.cur = cur;
@@ -737,6 +731,15 @@ document.addEventListener('click', async (e) => {
   if (a === 'close') { v.remove(); return renderView(); }
   if (a === 'prev') return v.go(c - 1);
   if (a === 'next') return v.go(c + 1);
+  if (a === 'crop') {
+    const old = list[c]; if (!PH[old]) await hydratePhotos(v);
+    const cut = await window.cropImage(PH[old], { ratio: 1 });
+    if (!cut || !cut.blob) return;
+    const path = await uploadBlob(cut.blob); if (!path) return;
+    list[c] = path;
+    if (await savePhotos(list)) { sb.storage.from(BUCKET).remove([old]); toast('사진을 잘랐어요'); openViewer(c); }
+    return;
+  }
   if (a === 'rep') { const [x] = list.splice(c, 1); list.unshift(x); if (await savePhotos(list)) { toast('대표 사진으로 바꿨어요'); openViewer(0); } return; }
   if (a === 'del') {
     if (list.length <= 1) return toast('사진은 1장 이상 있어야 해요');
