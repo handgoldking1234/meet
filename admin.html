@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>운영자 화면 — 나어때?</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121214);--ink:light-dark(#1a1a1c,#f2f2f4);--sub:light-dark(#62626a,#a8a8b0);--line:light-dark(#ececef,#2a2a2e);--soft:light-dark(#f3f3f5,#1f1f23);--pk:#DB1A6E;--pks:light-dark(#fde7f0,#3a1526)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 'Noto Sans KR',system-ui,sans-serif;overflow-x:clip}
+main{max-width:1040px;margin:0 auto;padding:20px 16px 64px;display:flex;flex-direction:column;gap:24px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:24px;margin:0;flex:1}h1 b{color:var(--pk)}h2{font-size:18px;margin:0 0 10px}
+button,input{font:inherit;color:inherit}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:700;cursor:pointer}
+.btn.pk{background:var(--pk);border-color:var(--pk);color:#fff}.btn.sm{min-height:36px;padding:0 12px;font-size:13px}
+.btn:focus-visible,input:focus-visible{outline:3px solid var(--pk);outline-offset:2px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:14px;padding:14px}.kpi span{font-size:13px;color:var(--sub)}.kpi b{display:block;font-size:26px;font-weight:900}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line)}th{background:var(--soft);font-size:13px;color:var(--sub)}
+tr:last-child td{border-bottom:0}td.n{text-align:right;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:6px;background:var(--soft);margin-right:4px}
+.tag.pk{background:var(--pks);color:var(--pk)}
+.empty{padding:20px;color:var(--sub);text-align:center}
+form{max-width:360px;display:flex;flex-direction:column;gap:12px;margin:40px auto}
+label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:700}
+input{height:48px;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-size:16px;background:var(--bg)}
+.err{color:#e5383b;font-size:14px;min-height:20px;margin:0}
+.meta{color:var(--sub);font-size:13px}
+</style>
+</head>
+<body>
+<main id="root"><p class="empty">불러오는 중…</p></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script>
+{
+const SB_URL = 'https://flrdiplgoeyuvffwxvhq.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZscmRpcGxnb2V5dXZmZnd4dmhxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI3NTgzNTgsImV4cCI6MjEwODMzNDM1OH0.yNLMwIgvr-f-TwU3fAHuSEC5QjvPp9K3I2T1jkC5UQk'; // 공개(anon) 키
+const root = document.getElementById('root');
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const day = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const g = (x) => x === 'F' ? '여' : '남';
+if (!window.supabase) root.innerHTML = '<p class="empty">불러오지 못했어요. 새로고침해 주세요.</p>';
+else {
+  // 앱의 카카오 로그인과 섞이지 않게 운영자 로그인은 따로 보관
+  const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { storageKey: 'meet-admin-auth', persistSession: true } });
+  let msg = '';
+  async function loginView(err) {
+    root.innerHTML = `<form id="lf"><h1><b>나어때?</b> 운영자</h1>
+      <p class="meta" style="margin:0">IUX 관리자 계정(IUX.studio 관리자와 같은 계정)으로 로그인해요.</p>
+      <label>이메일<input type="email" id="em" autocomplete="username" required></label>
+      <label>비밀번호<input type="password" id="pw" autocomplete="current-password" required></label>
+      <p class="err" role="alert">${esc(err || '')}</p>
+      <button class="btn pk">로그인</button><a class="meta" href="./">← 앱으로 돌아가기</a></form>`;
+    document.getElementById('lf').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const { error } = await sb.auth.signInWithPassword({ email: document.getElementById('em').value.trim(), password: document.getElementById('pw').value });
+      if (error) return loginView('이메일 또는 비밀번호가 올바르지 않아요.');
+      load();
+    });
+  }
+  async function load() {
+    const { data: s } = await sb.auth.getSession();
+    if (!s.session) return loginView();
+    const { data, error } = await sb.rpc('meet_admin_overview');
+    if (error) { await sb.auth.signOut(); return loginView(/관리자/.test(error.message) ? '관리자 권한이 없는 계정이에요.' : error.message); }
+    draw(data);
+  }
+  function draw(d) {
+    const c = d.counts;
+    const K = [['가입자', c.profiles], ['최근 7일 가입', c.new_7d], ['진행 중인 방', c.rooms_live], ['전체 방', c.rooms], ['매칭', c.matches], ['대화 메시지', c.messages], ['참여 중지', c.blocked]];
+    const st = { waiting: '모이는 중', picking: '선택 중', revealed: '결과 공개', closed: '끝남' };
+    root.innerHTML = `<header><h1><b>나어때?</b> 운영자 화면</h1><button class="btn sm" data-a="reload">새로고침</button><button class="btn sm" data-a="logout">로그아웃</button></header>
+      ${msg ? `<p class="tag pk" role="status" style="padding:8px 12px;font-size:14px">${esc(msg)}</p>` : ''}
+      <section class="kpis">${K.map(([l, v]) => `<div class="kpi"><span>${l}</span><b>${v}</b></div>`).join('')}</section>
+      <section><h2>신고 (${d.reports.length}명)</h2><div class="scroll">${d.reports.length ? `<table><tr><th>닉네임</th><th>성별·나이</th><th>신고 이유</th><th>신고한 사람</th><th>마지막 신고</th><th>상태</th><th></th></tr>
+        ${d.reports.map((r) => `<tr><td><b>${esc(r.nick)}</b></td><td>${g(r.gender)} · ${r.age}세</td><td>${(r.reasons || []).map((x) => `<span class="tag">${esc(x.reason)} ${x.n}</span>`).join('')}</td><td class="n">${r.reporters}명</td><td>${day(r.last_at)}</td><td>${r.blocked ? '<span class="tag pk">참여 중지</span>' : '이용 중'}</td>
+          <td><button class="btn sm" data-a="block" data-id="${r.id}" data-v="${r.blocked ? 0 : 1}">${r.blocked ? '중지 풀기' : '참여 중지'}</button></td></tr>`).join('')}</table>` : '<p class="empty">접수된 신고가 없어요.</p>'}</div>
+        <p class="meta">"중지 풀기"를 누르면 그 사람의 "사진·나이·성별이 달라요" 신고 기록도 함께 지워져요.</p></section>
+      <section><h2>가입자 (최근 50명)</h2><div class="scroll">${d.users.length ? `<table><tr><th>닉네임</th><th>성별·나이</th><th>온도</th><th>하트</th><th>가입</th><th>상태</th><th></th></tr>
+        ${d.users.map((u) => `<tr><td><b>${esc(u.nick)}</b></td><td>${g(u.gender)} · ${u.age}세</td><td class="n">${Number(u.temp).toFixed(1)}°</td><td class="n">${u.hearts}</td><td>${day(u.created_at)}</td>
+          <td>${u.verified ? '<span class="tag">인증</span>' : ''}${u.blocked ? '<span class="tag pk">참여 중지</span>' : ''}</td>
+          <td><button class="btn sm" data-a="verify" data-id="${u.id}" data-v="${u.verified ? 0 : 1}">${u.verified ? '인증 배지 빼기' : '인증 배지 주기'}</button> <button class="btn sm" data-a="block" data-id="${u.id}" data-v="${u.blocked ? 0 : 1}">${u.blocked ? '중지 풀기' : '참여 중지'}</button></td></tr>`).join('')}</table>` : '<p class="empty">아직 가입자가 없어요.</p>'}</div>
+        <p class="meta">"인증 배지"는 PASS 연동 전까지, 직접 본인 확인을 한 사람에게 손으로 붙이는 용도예요.</p></section>
+      <section><h2>방 (최근 30개)</h2><div class="scroll">${d.rooms.length ? `<table><tr><th>방</th><th>종류</th><th>방장</th><th>남</th><th>여</th><th>상태</th><th>만든 때</th><th></th></tr>
+        ${d.rooms.map((r) => `<tr><td><b>${esc(r.place)} ${r.m}:${r.w}</b></td><td>${r.is_open ? '공개' : '비공개'}</td><td>${esc(r.host)}</td><td class="n">${r.nm}/${r.m}</td><td class="n">${r.nw}/${r.w}</td><td>${st[r.status] || esc(r.status)}${r.round > 1 ? ` · ${r.round}라운드` : ''}</td><td>${day(r.created_at)}</td>
+          <td>${r.status === 'closed' ? '' : `<button class="btn sm" data-a="close" data-id="${r.id}">방 닫기</button>`}</td></tr>`).join('')}</table>` : '<p class="empty">아직 만들어진 방이 없어요.</p>'}</div></section>`;
+  }
+  root.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const a = b.dataset.a; msg = '';
+    if (a === 'logout') { await sb.auth.signOut(); return loginView(); }
+    if (a === 'reload') return load();
+    b.disabled = true;
+    let res;
+    if (a === 'block') res = await sb.rpc('meet_admin_set', { p_user: b.dataset.id, p_field: 'blocked', p_value: b.dataset.v === '1' });
+    if (a === 'verify') res = await sb.rpc('meet_admin_set', { p_user: b.dataset.id, p_field: 'verified', p_value: b.dataset.v === '1' });
+    if (a === 'close') {
+      if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = '한 번 더 누르면 닫혀요'; b.disabled = false; return; }
+      res = await sb.rpc('meet_admin_close_room', { p_room: b.dataset.id });
+    }
+    msg = res?.error ? '실패: ' + res.error.message : '반영했어요.';
+    load();
+  });
+  load();
+}
+}
+</script>
+</body>
+</html>

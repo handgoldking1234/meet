@@ -13,6 +13,8 @@
 index.html          화면 틀 + CSS (빌드 없음)
 js/app.js           앱 전체 동작 (Supabase 연결)
 js/crop.js          사진 자르기 화면 (window.cropImage) — 프로토타입에도 같은 코드가 들어 있음
+admin.html          운영자 화면 (IUX 관리자 이메일 로그인, 신고·참여 중지·인증 배지·방 닫기)
+terms.html, privacy.html  이용약관·개인정보 처리방침 초안 ([대괄호] 자리는 운영자 정보로 채울 것)
 prototype/index.html 예전 클릭 프로토타입 (가짜 데이터, 참고용)
 docs/DB.md          표·서버 함수·규칙 정리
 ```
@@ -33,7 +35,8 @@ docs/DB.md          표·서버 함수·규칙 정리
 ## 아직 안 된 것
 - PASS 본인인증(사업자 계약 필요) → `meet_profiles.verified`를 서버(서비스 키)에서 true로
 - 얼굴 인증(셀카 비교) → `meet_profiles.face`
-- 신고 누적(`reauth_required`) 해제는 관리자가 직접
+- 앱 안 탈퇴 버튼, 카카오톡·푸시 알림(지금은 앱을 열었을 때 하단 탭 빨간 점만)
+- 약관·개인정보 처리방침의 운영자 정보와 전문가 검토
 
 ## 자주 하는 수정
 - 서버 규칙 바꾸기: Supabase에서 `meet_*` 함수 수정 → `docs/DB.md`도 맞추기

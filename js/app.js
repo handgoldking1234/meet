@@ -33,7 +33,7 @@ const errMsg = (e) => { const m = (e && (e.message || e.error_description)) || S
 
 const S = {
   user: null, me: null, tab: 'home', filter: '전체', place: ls.get('meet_place', '전체 지역'),
-  rooms: [], page: null, sheet: null, rankG: 'all', rankP: 'week', unread: 0, chan: null, poll: null, booted: false
+  rooms: [], page: null, sheet: null, rankG: 'all', rankP: 'week', badge: { my: 0, chat: 0 }, admin: false, chan: null, poll: null, booted: false
 };
 
 function toast(t) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; $('#app').append(el); setTimeout(() => el.remove(), 2200); }
@@ -125,7 +125,7 @@ function ready(next) {
 /* ---------- 탭 화면 ---------- */
 function renderTabs() {
   const T = [['home', 'house', '홈'], ['rank', 'trophy', '랭킹'], ['my', 'heart', '내 미팅'], ['chat', 'message-circle', '채팅'], ['me', 'user', '나의 정보']];
-  $('#tabs').innerHTML = T.map(([k, i, l]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-tab="${k}">${ic(i)}${l}${k === 'chat' && S.unread ? `<span class="dot">${S.unread}</span>` : ''}</button>`).join('');
+  $('#tabs').innerHTML = T.map(([k, i, l]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-tab="${k}">${ic(i)}${l}${S.badge[k] ? `<span class="dot">${S.badge[k]}</span>` : ''}</button>`).join('');
 }
 function roomRow(r) {
   const full = r.nm >= r.m && r.nw >= r.w;
@@ -141,6 +141,21 @@ function roomRow(r) {
     </span></button>`;
 }
 async function loadRooms() { const d = await guard(() => rpc('meet_list_rooms')); if (d) S.rooms = d; }
+/* 알림 숫자: 내 미팅(신청·선택·평가 할 일) / 채팅(안 읽은 대화) */
+const readKey = (id) => 'meet_read_' + id;
+const isUnread = (c) => c.last_id && c.last_sender !== S.user.id && c.last_id > ls.get(readKey(c.id), 0);
+async function loadInbox() {
+  if (!S.user || !S.me) { S.badge = { my: 0, chat: 0 }; return renderTabs(), icons(); }
+  try {
+    const [ib, chats] = await Promise.all([rpc('meet_inbox'), rpc('meet_my_chats')]);
+    S.chats = chats || [];
+    const before = S.badge.my + S.badge.chat;
+    S.badge = { my: (ib.requests || 0) + (ib.to_pick || 0) + (ib.to_rate || 0), chat: S.chats.filter(isUnread).length };
+    if (S.inboxReady && S.badge.my + S.badge.chat > before) toast(S.badge.chat ? '새 메시지가 왔어요' : '내 미팅에 새 소식이 있어요');
+    S.inboxReady = true;
+    renderTabs(); icons();
+  } catch (e) { console.warn(e); }
+}
 function render() {
   if (S.page) return; renderView();
 }
@@ -185,17 +200,16 @@ async function renderView() {
     const st = { waiting: '모이는 중', picking: '선택 중', revealed: '결과 공개', closed: '끝남' };
     $('#mybody').innerHTML = list.length ? list.map((h) => `
       <button class="row" data-myroom="${h.id}" style="align-items:center"><span class="av" style="background:${h.matched ? 'var(--pk)' : colorOf(h.id)}">${ic(h.matched ? 'heart' : 'users')}</span>
-      <span style="flex:1"><p class="rt">${esc(roomName(h))}${h.is_host ? ' <span class="badge">방장</span>' : ''}</p><span class="meta">${h.my_status === 'pending' ? '참여 신청 대기 중' : st[h.status]} · ${ago(h.created_at)}${h.matched ? ' · 매칭됨' : ''}</span></span>${ic('chevron-right')}</button>`).join('')
+      <span style="flex:1"><p class="rt">${esc(roomName(h))}${h.is_host ? ' <span class="badge">방장</span>' : ''}</p><span class="meta">${h.my_status === 'pending' ? '참여 신청 대기 중' : st[h.status]} · ${ago(h.created_at)}${h.matched ? ' · 매칭됨' : ''}</span>${h.requests ? `<br><span class="badge pk">참여 신청 ${h.requests}건 확인하기</span>` : ''}${h.to_pick ? '<br><span class="badge pk">지금 선택할 차례예요</span>' : ''}${h.to_rate ? '<br><span class="badge pk">평가를 남겨 주세요</span>' : ''}</span>${ic('chevron-right')}</button>`).join('')
       : `<div class="empty">${ic('heart')}<br>아직 참여한 미팅이 없어요.<br>홈에서 방을 골라 신청해 보세요.</div>`;
   } else if (tab === 'chat') {
-    S.unread = 0;
     v.innerHTML = `<header class="top"><h1>채팅</h1></header><main class="main" id="chatbody"><div class="empty">불러오는 중…</div></main>`;
     const list = (await guard(() => rpc('meet_my_chats'))) || [];
     if (S.tab !== 'chat' || S.page) return;
     S.chats = list;
     $('#chatbody').innerHTML = list.length ? list.map((c) => `
       <button class="row" data-chat="${c.id}" style="align-items:center"><span class="av" style="background:${colorOf(c.partner)}">${avIn(c)}</span>
-      <span style="flex:1"><p class="rt" style="font-weight:700">${esc(c.nick)}${badges(c)}</p><span class="meta">${esc(c.last_body || `${roomName(c)}에서 매칭됐어요`)}</span></span><span class="meta" style="font-size:12px">${ago(c.last_at)}</span></button>`).join('')
+      <span style="flex:1"><p class="rt" style="font-weight:700">${esc(c.nick)}${badges(c)}</p><span class="meta">${esc(c.last_body || `${roomName(c)}에서 매칭됐어요`)}</span></span><span class="meta" style="font-size:12px;text-align:right">${ago(c.last_at)}${isUnread(c) ? '<br><span style="display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:var(--pk);color:#fff;font-size:11px;font-weight:700;margin-top:4px" aria-label="안 읽은 메시지">N</span>' : ''}</span></button>`).join('')
       : `<div class="empty">${ic('message-circle')}<br>서로 고르면 여기서 1:1 대화가 열려요.</div>`;
   } else {
     const me = S.me;
@@ -224,6 +238,7 @@ async function renderView() {
         <span class="cap">${me.photo_scope === 'match' ? '선택할 때는 닉네임·소개·온도만 보이고, 서로 고른 뒤에 사진이 열려요.' : '같은 방 참가자와, 내가 신청한 방의 방장에게 사진이 보여요.'}</span></div>
       <button class="cta ghost" data-act="editme">${ic('pencil')}닉네임·소개 바꾸기</button>
       <div class="note">${ic('shield-check')}<span>이름·이메일·전화번호는 상대에게 보이지 않아요. 성별과 출생연도는 처음 정한 뒤 바꿀 수 없어요.</span></div>
+      <div style="display:flex;gap:14px;justify-content:center;font-size:13px;flex-wrap:wrap"><a href="terms.html" target="_blank" rel="noopener" style="color:var(--sub)">이용약관</a><a href="privacy.html" target="_blank" rel="noopener" style="color:var(--sub)">개인정보 처리방침</a>${S.admin ? '<a href="admin.html" style="color:var(--pk);font-weight:700">운영자 화면</a>' : ''}</div>
       <button class="cta ghost" data-act="logout" style="color:var(--sub)">${ic('log-out')}로그아웃</button></main>`;
     }
   }
@@ -232,7 +247,7 @@ async function renderView() {
 
 /* ---------- 풀페이지 ---------- */
 function openPage(p) { S.page = p; drawPage(); }
-function closePage() { stopRoom(); S.page = null; S.onboard = null; document.querySelector('.page')?.remove(); renderView(); }
+function closePage() { stopRoom(); S.page = null; S.onboard = null; document.querySelector('.page')?.remove(); renderView(); loadInbox(); }
 const stepper = (key, val, min, max) => `<div class="step"><button class="ib" data-step="${key}:-1" aria-label="줄이기" ${val <= min ? 'disabled' : ''}>${ic('minus')}</button><b>${val}</b><button class="ib" data-step="${key}:1" aria-label="늘리기" ${val >= max ? 'disabled' : ''}>${ic('plus')}</button></div>`;
 const createOk = (p) => p.place.trim() && /^\d{4}$/.test(p.pw) && p.a1 >= 19 && p.a2 >= p.a1 && !p.busy;
 const previewTxt = (p) => { const n = `<b>${esc((p.place.trim() || '장소') + ' ' + p.m + ':' + p.w)}</b> · ${ageTxt(p.a1, p.a2)}`; return p.open ? `목록에 ${n}로 보여요. 모르는 사람은 신청 후 내가 수락하면 들어오고, 친구는 방 코드+비번으로 바로 들어와요.` : `목록에는 안 보여요. ${n} 방 코드와 비번을 친구들에게 보내세요.`; };
@@ -261,6 +276,7 @@ function pageHTML(p, head) {
       <label class="lbl">한 줄 소개 (선택)<input class="inp" id="ob-intro" maxlength="40" placeholder="예) 주말엔 한강 러닝해요" value="${esc(o.intro)}"></label>
       <div><b style="font-size:14px">얼굴이 보이는 사진 <span style="color:var(--pk)">1장 이상 필수</span></b>
         <div class="pgrid" style="margin-top:8px">${o.photos.map((ph, i) => `<button data-obdel="${i}" aria-label="사진 ${i + 1} 빼기">${avIn({ photo: ph })}<i class="rep" style="background:#000a">${ic('x', 'style="width:12px;height:12px"')}</i></button>`).join('')}${o.photos.length < MAXPH ? `<button class="add" data-act="addphoto">${ic('plus')}<span>사진 추가</span></button>` : ''}</div></div>
+      <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.5;cursor:pointer"><input type="checkbox" id="ob-agree" ${o.agree ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--pk);flex:none;margin-top:1px"><span>만 19세 이상이며 <a href="terms.html" target="_blank" rel="noopener" style="color:var(--pk);font-weight:700">이용약관</a>과 <a href="privacy.html" target="_blank" rel="noopener" style="color:var(--pk);font-weight:700">개인정보 처리방침</a>에 동의해요 (필수)</span></label>
       <p class="err" id="ob-err" style="margin:0">${esc(o.err || '')}</p></div>
       <div class="foot"><button class="cta" data-act="obsave" ${ok ? '' : 'disabled'}>${o.busy ? '저장 중…' : '시작하기'}</button></div>`;
   }
@@ -295,7 +311,7 @@ function pageHTML(p, head) {
       <div class="foot"><button class="cta" data-act="sendrate" ${done && !p.busy ? '' : 'disabled'}>평가 보내기 (${done}/${p.others.length})</button></div>`;
   }
   if (p.name === 'chat') {
-    return `${head(esc(p.c.nick))}<div class="msgs" id="msgs"><span class="sys">${esc(roomName(p.c))}에서 매칭됐어요 · 서로 존중하는 대화를 해 주세요</span>${(p.msgs || []).map((m) => `<div class="b ${m.sender === S.user.id ? 'me' : ''}">${esc(m.body)}</div>`).join('')}</div>
+    return `<header class="top" style="padding-left:6px"><button class="ib" data-act="close" aria-label="뒤로">${ic('chevron-left')}</button><h1 style="font-size:18px">${esc(p.c.nick)}</h1><button class="ib" data-prof="${p.c.partner}" aria-label="상대 프로필·신고">${ic('user-round')}</button></header><div class="msgs" id="msgs"><span class="sys">${esc(roomName(p.c))}에서 매칭됐어요 · 서로 존중하는 대화를 해 주세요</span>${(p.msgs || []).map((m) => `<div class="b ${m.sender === S.user.id ? 'me' : ''}">${esc(m.body)}</div>`).join('')}</div>
       <form class="foot" id="chatform" style="align-items:center"><input class="inp" id="chatin" placeholder="메시지 보내기" autocomplete="off" maxlength="500" style="border-radius:22px;height:44px"><button class="ib" aria-label="보내기" style="background:var(--pk);color:#fff;flex:none">${ic('send')}</button></form>`;
   }
   if (p.name === 'prof') {
@@ -420,10 +436,12 @@ async function openChat(matchId) {
   if (!c) return toast('대화를 찾을 수 없어요');
   const { data } = await sb.from('meet_messages').select('*').eq('match_id', matchId).order('id').limit(300);
   openPage({ name: 'chat', c, msgs: data || [] });
+  const markRead = () => { const p = S.page; if (p?.name === 'chat' && p.msgs.length) { ls.set(readKey(matchId), p.msgs[p.msgs.length - 1].id); } };
+  markRead(); loadInbox();
   S.chan = sb.channel('meet-chat-' + matchId)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'meet_messages', filter: `match_id=eq.${matchId}` }, (pl) => {
       const p = S.page; if (!p || p.name !== 'chat' || p.c.id !== matchId) return;
-      if (!p.msgs.some((m) => m.id === pl.new.id)) { p.msgs.push(pl.new); drawPage(); $('#chatin')?.focus(); }
+      if (!p.msgs.some((m) => m.id === pl.new.id)) { p.msgs.push(pl.new); ls.set(readKey(matchId), pl.new.id); drawPage(); $('#chatin')?.focus(); }
     }).subscribe();
 }
 
@@ -511,8 +529,8 @@ function openReauth(why) {
 function closeReauth() { document.querySelector('.ra')?.remove(); S.reauthWhy = null; ss.set('meet_reauth', null); S.raErr = ''; S.raG = ''; S.raY = ''; }
 
 /* ---------- 이벤트 ---------- */
-function startOnboard() { S.onboard = { nick: (S.user?.user_metadata?.name || S.user?.user_metadata?.nickname || '').slice(0, 8), gender: '', year: '', intro: '', photos: [], err: '' }; openPage({ name: 'onboard' }); }
-const onboardOk = (o) => o.nick.trim() && o.gender && /^\d{4}$/.test(o.year) && YEAR - +o.year >= 19 && YEAR - +o.year <= 90 && o.photos.length > 0 && !o.busy;
+function startOnboard() { S.onboard = { nick: (S.user?.user_metadata?.name || S.user?.user_metadata?.nickname || '').slice(0, 8), gender: '', year: '', intro: '', photos: [], err: '', agree: false }; openPage({ name: 'onboard' }); }
+const onboardOk = (o) => o.nick.trim() && o.gender && /^\d{4}$/.test(o.year) && YEAR - +o.year >= 19 && YEAR - +o.year <= 90 && o.photos.length > 0 && o.agree && !o.busy;
 function refreshCreate() {
   const p = S.page, b = document.querySelector('[data-act=docreate]'); if (b) b.disabled = !createOk(p);
   const e = $('#ageerr'); if (e) e.textContent = p.a2 < p.a1 ? '최대 나이가 최소 나이보다 작아요' : p.a1 < 19 ? '만 19세 이상만 만들 수 있어요' : '';
@@ -563,7 +581,7 @@ async function onAct(a, t, p) {
     const o = S.onboard; if (!onboardOk(o)) return; o.busy = true; drawPage();
     const { data, error } = await sb.from('meet_profiles').insert({ id: S.user.id, nick: o.nick.trim(), gender: o.gender, birth_year: +o.year, intro: o.intro.trim(), photos: o.photos }).select().single();
     if (error) { o.busy = false; o.err = errMsg(error); return drawPage(); }
-    S.me = data; S.onboard = null; S.page = null; document.querySelector('.page')?.remove();
+    S.me = data; S.onboard = null; S.page = null; document.querySelector('.page')?.remove(); loadInbox();
     await rpc('meet_check_device', { p_device: deviceId }).catch(() => {});
     toast('프로필을 만들었어요'); renderView();
     if (S.after) { const f = S.after; S.after = null; f(); }
@@ -669,7 +687,7 @@ document.addEventListener('click', async (e) => {
 });
 document.addEventListener('input', (e) => {
   const p = S.page, id = e.target.id, v = e.target.value;
-  if (id === 'ob-nick') S.onboard.nick = v; if (id === 'ob-intro') S.onboard.intro = v;
+  if (id === 'ob-nick') S.onboard.nick = v; if (id === 'ob-intro') S.onboard.intro = v; if (id === 'ob-agree') S.onboard.agree = e.target.checked;
   if (id === 'ob-year') { S.onboard.year = v.replace(/\D/g, '').slice(0, 4); }
   if (id.startsWith('ob-')) { const b = document.querySelector('[data-act=obsave]'); if (b) b.disabled = !onboardOk(S.onboard); const er = $('#ob-err'); const y = +S.onboard.year; if (er) er.textContent = /^\d{4}$/.test(S.onboard.year) && YEAR - y < 19 ? '만 19세 이상만 이용할 수 있어요' : ''; return; }
   if (id === 'f-place') { p.place = v; refreshCreate(); document.querySelectorAll('[data-pl]').forEach((b) => b.classList.toggle('on', b.dataset.pl === v)); }
@@ -759,6 +777,7 @@ async function onSession(session) {
     if (st === 'device' || st === 'idle') openReauth(st);
     else if (st === 'report') openSheet({ name: 'blocked' });
     rpc('meet_settle_due').catch(() => {});
+    loadInbox(); rpc('is_admin').then((a) => { S.admin = !!a; if (S.admin && S.tab === 'me' && !S.page) renderView(); }).catch(() => {});
   } else if (S.user && !S.me && !S.page) startOnboard();
   if (!S.page) renderView();
   const c = new URLSearchParams(location.search).get('c') || (ss.get('meet_after_login') || '').replace(/^.*[?&]c=([A-Za-z0-9]{4}).*$/, '$1');
@@ -779,6 +798,6 @@ async function onSession(session) {
     if (ev === 'SIGNED_OUT') { S.user = null; S.me = null; renderView(); }
   });
   // 새 매칭 알림 (채팅 탭 빨간 점)
-  setInterval(async () => { if (!S.user || document.hidden) return; loadRooms().then(() => { if (!S.page && S.tab === 'home') renderView(); }); }, 30000);
+  setInterval(async () => { if (document.hidden) return; loadInbox(); loadRooms().then(() => { if (!S.page && S.tab === 'home') renderView(); }); }, 30000);
 })();
 })();

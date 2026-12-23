@@ -39,6 +39,8 @@
 | `meet_profile_card(p_user)` | 프로필 카드 |
 | `meet_my_rooms()` / `meet_my_chats()` | 내 미팅 / 내 대화 |
 | `meet_report(p_target, p_reason)` | 신고 |
+| `meet_inbox()` | 알림 숫자(받은 참여 신청, 선택할 차례, 평가할 미팅) |
+| `meet_admin_overview()` / `meet_admin_set(p_user, p_field, p_value)` / `meet_admin_close_room(p_room)` | 운영자 화면용. `public.is_admin()`(IUX 관리자)만 가능. `p_field`는 `blocked`·`verified` |
 | `meet_check_device(p_device)` / `meet_confirm_device(p_device, p_birth_year, p_gender)` | 새 기기·장기 미접속 재확인 |
 
 내부 전용(앱에서 못 부름): `meet_settle`, `meet_flag_mismatch`, `meet_check_fit`, `meet_rater_unreliable`.
