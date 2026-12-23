@@ -131,7 +131,11 @@
         x.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
         let dataUrl;
         try { dataUrl = c.toDataURL('image/jpeg', 0.85); } catch (err) { el.remove(); return resolve(null); }
-        c.toBlob((blob) => { el.remove(); resolve({ blob, dataUrl }); }, 'image/jpeg', 0.85);
+        // 용량이 작은 webp로 저장. webp로 못 만드는 브라우저(일부 사파리)는 jpeg로.
+        c.toBlob((blob) => {
+          if (blob && blob.type === 'image/webp') { el.remove(); return resolve({ blob, dataUrl }); }
+          c.toBlob((jb) => { el.remove(); resolve({ blob: jb, dataUrl }); }, 'image/jpeg', 0.85);
+        }, 'image/webp', 0.82);
       }
     });
   };

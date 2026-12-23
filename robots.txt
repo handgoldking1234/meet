@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /prototype/
+
+Sitemap: https://meet.iux.kr/sitemap.xml

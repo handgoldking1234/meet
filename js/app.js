@@ -83,8 +83,9 @@ picker.addEventListener('change', async () => {
   if (S.after) { const a = S.after; S.after = null; closeSheet(); a(); }
 });
 async function uploadBlob(blob) {
-  const path = `${S.user.id}/${Date.now()}${Math.random().toString(36).slice(2, 6)}.jpg`;
-  const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+  const webp = blob.type === 'image/webp';
+  const path = `${S.user.id}/${Date.now()}${Math.random().toString(36).slice(2, 6)}.${webp ? 'webp' : 'jpg'}`;
+  const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: webp ? 'image/webp' : 'image/jpeg', upsert: false, cacheControl: '31536000' });
   if (error) { toast(errMsg(error)); return null; }
   PH[path] = URL.createObjectURL(blob); return path;
 }
