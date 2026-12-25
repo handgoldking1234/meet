@@ -166,6 +166,19 @@ svg.lucide{width:22px;height:22px;stroke-width:2}
 .vfoot{display:flex;gap:8px;padding:10px 16px max(16px,env(safe-area-inset-bottom))}
 .vfoot button{flex:1;height:48px;border-radius:12px;background:#ffffff1f;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px}
 .vfoot button:disabled{opacity:.4}
+.sban{display:flex;align-items:center;gap:12px;margin:4px 16px 8px;padding:14px;border-radius:16px;background:var(--ink);color:var(--bg);width:calc(100% - 32px);text-align:left}
+.sban .si{width:44px;height:44px;border-radius:14px;background:var(--pk);color:#fff;display:grid;place-items:center;flex:none}
+.sdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.sdays span{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:var(--sub);white-space:nowrap}
+.sdays b{width:34px;height:34px;border-radius:17px;display:grid;place-items:center;background:var(--soft);font-size:14px;color:var(--sub)}
+.sdays .past b{background:var(--pks);color:var(--pk)}.sdays .now b{background:var(--pk);color:#fff}.sdays .now{color:var(--ink);font-weight:700}
+.sdays svg.lucide{width:16px;height:16px;stroke-width:3}
+.svp{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:14px;line-height:1.3}
+.svp.gone{opacity:.45}.svp.gone .av{filter:grayscale(1)}
+.shero{background:var(--pk);color:#fff;border-radius:18px;padding:22px 18px;display:flex;flex-direction:column;gap:8px}
+.stx{height:96px;padding:12px 14px;resize:none;line-height:1.5;font:inherit;color:inherit}
+.quote{border-left:3px solid var(--pk);padding:10px 12px;background:var(--soft);border-radius:0 10px 10px 0;font-size:15px}
+details.tcard summary{list-style-position:inside}
 </style>
 
 <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -505,7 +518,7 @@ function renderView() {
       <button class="ib" data-act="code" aria-label="코드로 입장">${ic('hash')}</button>
       <button class="ib" data-act="bell" aria-label="알림">${ic('bell')}</button></header>
       <div class="chips">${F.map((f) => `<button class="chip ${S.filter === f ? 'on' : ''}" data-filter="${esc(f)}">${esc(f)}</button>`).join('')}</div>
-      <main class="main">${list.length ? list.map(roomRow).join('') : `<div class="empty">${ic('map-pin')}<br>${esc(S.place)}에 이 조건의 방이 아직 없어요.<br>직접 만들어 보세요!</div>`}
+      <main class="main">${svBanner()}${list.length ? list.map(roomRow).join('') : `<div class="empty">${ic('map-pin')}<br>${esc(S.place)}에 이 조건의 방이 아직 없어요.<br>직접 만들어 보세요!</div>`}
       <p class="sample">목록은 공개방만 보여요(예시 데이터). 친구끼리 만든 비공개방은 위 # 버튼으로 코드 K7Q2 · 비번 1234 (24~29세)를 넣어 들어가 보세요.</p><div style="height:90px"></div></main>
       <button class="fab" data-act="create">${ic('plus')}방 만들기</button>`;
   } else if (S.tab === 'rank') {
@@ -687,6 +700,8 @@ function drawPage() {
         <div class="seg"><button data-rv="${i}:good" class="${x.v === 'good' ? 'on' : ''}">좋았어요</button><button data-rv="${i}:ok" class="${x.v === 'ok' ? 'on' : ''}">보통</button><button data-rv="${i}:bad" class="bad ${x.v === 'bad' ? 'on' : ''}">아쉬웠어요</button></div>
         ${x.v === 'bad' ? `<div><span class="cap">무엇이 아쉬웠나요? (필수 · 이유 없는 나쁜 평가는 받지 않아요)</span><div class="chips" style="padding:6px 0 0;flex-wrap:wrap">${REASONS.map((w) => `<button class="chip ${x.why.includes(w) ? 'on' : ''}" data-why="${i}:${w}">${w}</button>`).join('')}</div></div>` : ''}</div>`; }).join('')}</div>
       <div class="foot"><button class="cta" data-act="sendrate" ${done ? '' : 'disabled'}>평가 보내기 (${done}/${p.others.length})</button></div>`;
+  } else if (p.name === 'season') {
+    el.innerHTML = seasonHTML(p, head);
   } else if (p.name === 'chat') {
     const c = S.chats[p.i];
     el.innerHTML = `${head(esc(c.name))}<div class="msgs" id="msgs"><span class="sys">${esc(c.room)}에서 매칭됐어요</span>${c.msgs.map((m) => `<div class="b ${m.me ? 'me' : ''}">${esc(m.t)}</div>`).join('')}</div>
@@ -965,6 +980,244 @@ function submitPick() {
   }, 600);
 }
 
+/* ---------- 나어때? 시즌 (7일 동안 진행하는 단체 미팅) ---------- */
+const SV_NO = 3;
+const SV_DAYS = [
+  { type: 'text', title: '쉬는 날 가장 하고 싶은 일은?', out: false },
+  { type: 'text', title: '내가 생각하는 좋은 연애는?', out: false },
+  { type: 'text', title: '나를 한 줄로 소개한다면?', out: true },
+  { type: 'talk', title: '1:1 대화 10분', out: false },
+  { type: 'text', title: '같이 가고 싶은 데이트 장소는?', out: true },
+  { type: 'voice', title: '음성 메시지 30초', out: false },
+  { type: 'final', title: '최종 선택', out: false }
+];
+const SV_ANS = {
+  1: ['늦잠 자고 동네 한 바퀴', '한강에서 치킨', '영화 두 편 몰아 보기', '맛집 줄 서기', '아무것도 안 하기', '근교 드라이브', '카페에서 책 읽기', '운동하고 낮잠'],
+  2: ['사소한 걸 기억해 주는 연애', '각자 시간도 존중하는 사이', '같이 있으면 편한 사람', '싸워도 그날 푸는 연애', '서로 웃게 해 주는 사이', '말 안 해도 챙겨 주는 마음', '같이 자라는 연애', '솔직하게 말하는 사이'],
+  3: ['웃음이 많은 사람이에요', '낯가리지만 친해지면 수다쟁이', '먹는 데 진심인 편', '계획 세우는 걸 좋아해요', '리액션 담당이에요', '조용한데 장난기 있어요', '한번 빠지면 오래 가요', '걷는 걸 좋아해요'],
+  5: ['해 질 때 한강 피크닉', '야구장 직관', '전시 보고 와인 한잔', '새벽 드라이브', '동네 맛집 탐방', '캠핑장에서 불멍', '놀이공원', '바다 보러 당일치기']
+};
+const SV_LAST = ['아직 보여 드리지 못한 게 많아요. 하루만 더 기회를 주세요!', '미션 때 긴장해서 말을 잘 못 했어요. 내일은 먼저 말 걸게요.', '이제 막 친해지는 중이었는데 아쉬워요. 조금만 더 있고 싶어요.'];
+const svAns = (o, day) => { const a = SV_ANS[day]; return a ? a[((o.ai || 0) + day * 3) % a.length] : ''; };
+const svAlive = (p, g) => (g === 'M' ? p.men : p.women).filter((x) => !x.out);
+const svMe = (p) => [...p.men, ...p.women].find((x) => x.me);
+const svOpp = (p) => svAlive(p, S.me.gender === 'F' ? 'M' : 'F');
+const svAv = (o, p, sz = 44) => `<span class="av" style="background:${o.color};width:${sz}px;height:${sz}px;font-size:${Math.round(sz * 0.4)}px">${p.day < 3 && !o.me ? esc(o.name[0]) : avIn(o)}</span>`;
+const svRules = `<ul class="rules" style="margin:0;padding-left:18px">
+  <li>남자 5명·여자 5명이 <b>7일</b> 동안 함께해요. 매일 저녁 미션 하나, 밤에는 <b>호감 표 2장</b>을 이성에게 줘요.</li>
+  <li><b>3일째·5일째 밤</b>에 남자 1명, 여자 1명이 여정을 마쳐요. 그날 호감 표를 가장 적게 받은 사람이에요.</li>
+  <li><b>싫은 사람을 고르는 투표는 없어요.</b> 좋아하는 사람에게만 표를 줘요.</li>
+  <li><b>서로 표를 준 두 사람은 그날 안전</b>해요. 표가 적어도 떠나지 않아요.</li>
+  <li>표가 같으면 그날 미션을 한 사람이 남고, 그래도 같으면 둘 다 남아요.</li>
+  <li><b>표 수와 순위는 누구에게도 보이지 않아요.</b> 떠나는 사람에게도요.</li>
+  <li>떠나기 전에 <b>마지막 한마디</b>를 남길 수 있어요. 이성 한 명이라도 구제 표를 주면 하루 더 함께해요(한 사람당 시즌에 한 번).</li>
+  <li>처음 이틀은 <b>사진 없이</b> 글로만 만나고, 3일째에 사진이 열려요.</li>
+  <li>여정을 마친 사람은 <b>다음 시즌 우선 참가권</b>을 받아요.</li></ul>`;
+function svBanner() {
+  const s = S.season;
+  return `<button class="sban" data-sa="open"><span class="si">${ic('flame')}</span><span style="flex:1"><b style="font-size:15px">나어때? 시즌 ${SV_NO}</b><br><span style="font-size:12px;opacity:.8">${s ? `${s.day}일째 진행 중 · 이어서 하기` : '7일 서바이벌 미팅 · 남 5 여 5 · 참가자 모집 중'}</span></span>${ic('chevron-right')}</button>`;
+}
+function svStrip(p) {
+  return `<div class="sdays">${SV_DAYS.map((d, i) => `<span class="${i + 1 < p.day ? 'past' : i + 1 === p.day ? 'now' : ''}"><b>${i + 1 < p.day ? ic('check') : i + 1}</b>${d.type === 'final' ? '최종' : d.out ? '작별' : i < 2 ? '글로만' : '&nbsp;'}</span>`).join('')}</div>`;
+}
+function seasonStart() {
+  const g = S.me.gender;
+  const mk = (n, i, G) => ({ ...person(n, i, 24, 33), g: G, ai: i, charm: 0.6 + ((i * 7 + n.length * 3) % 10) / 10, mut: 0, saved: false, out: 0 });
+  const men = MEN.filter((x) => x !== S.me.nick).slice(0, g === 'M' ? 4 : 5).map((n, i) => mk(n, i, 'M'));
+  const women = WOMEN.filter((x) => x !== S.me.nick).slice(0, g === 'F' ? 4 : 5).map((n, i) => mk(n, i + 2, 'F'));
+  (g === 'M' ? men : women).unshift({ name: S.me.nick, color: '#DB1A6E', me: true, g, age: S.me.age, photo: S.photos[0], charm: 1, mut: 0, saved: false, out: 0 });
+  S.season = { name: 'season', step: 'day', day: 1, men, women, done: false, ans: '', sel: [], tsel: null, fsel: null, rec: 0 };
+  openPage(S.season); toast(`시즌 ${SV_NO}에 참가했어요`);
+}
+function svGo(p, step) { p.step = step; if (S.page !== p) return; drawPage(); const pb = document.querySelector('.page .pbody'); if (pb) pb.scrollTop = 0; }
+function seasonHTML(p, head) {
+  const d = SV_DAYS[(p.day || 1) - 1], me = p.men ? svMe(p) : null;
+  const big = (t, sub) => `<div><p style="margin:0;font-size:24px;font-weight:900;line-height:1.3">${t}</p>${sub ? `<span class="meta" style="display:flex;gap:6px;align-items:center;margin-top:6px">${sub}</span>` : ''}</div>`;
+  const lock = ic('lock', 'style="width:15px;height:15px;flex:none"');
+  if (p.step === 'intro') return `${head(`나어때? 시즌 ${SV_NO}`)}<div class="pbody">
+    <div class="shero"><span style="font-size:13px;opacity:.85">7일 서바이벌 미팅</span><b style="font-size:26px;line-height:1.25">7일 뒤,<br>끝까지 남는 인연</b><span style="font-size:14px">남자 5명 · 여자 5명 · 매일 밤 9시</span></div>
+    ${svStrip({ day: 0 })}
+    <div class="tcard"><b>이렇게 진행돼요</b>${svRules}</div>
+    <div class="note">${ic('shield-check')}<span>본인 인증과 사진 1장이 있어야 참가할 수 있어요. 참가비는 남녀 같아요(프로토타입에서는 무료).</span></div>
+    <button class="chip" data-sa="demoout" style="align-self:flex-start">작별 안내 화면 미리 보기</button>
+    <p class="sample" style="padding:0">프로토타입이라 하루가 버튼 한 번으로 넘어가요. 다른 참가자는 예시(일러스트, 실존 인물 아님)예요.</p></div>
+    <div class="foot"><button class="cta" data-sa="join">${ic('flame')}시즌 ${SV_NO} 참가하기</button></div>`;
+  if (p.step === 'day') {
+    const col = (arr, t) => `<div><b style="font-size:14px">${t} ${arr.filter((x) => !x.out).length}명</b>${arr.map((o) => `<div class="svp ${o.out ? 'gone' : ''}">${svAv(o, p, 36)}<span><b style="font-size:13px">${esc(o.name)}</b>${o.me ? ' <span class="meta" style="font-size:12px">나</span>' : ''}${o.out ? `<br><span class="meta" style="font-size:11px">${o.out}일째 작별</span>` : ''}</span></div>`).join('')}</div>`;
+    const fin = d.type === 'final';
+    return `${head(`시즌 ${SV_NO} · ${p.day}일째`)}<div class="pbody">
+      ${svStrip(p)}
+      ${p.day === 3 ? `<div class="note">${ic('image')}<span><b style="color:var(--ink)">오늘부터 사진이 보여요.</b> 이틀 동안 글로만 만난 사람들의 얼굴을 확인해 보세요.</span></div>` : ''}
+      ${p.day < 3 ? `<div class="note">${ic('eye-off')}<span>처음 이틀은 사진 없이 진행해요. 첫인상보다 이야기를 먼저 봐요.</span></div>` : ''}
+      <div class="tcard"><span class="cap">${fin ? '마지막 날' : `오늘의 미션 · ${d.type === 'text' ? '질문 답하기' : d.type === 'talk' ? '1:1 대화' : '음성 메시지'}`}</span><b style="font-size:19px">${esc(d.title)}</b>
+        <span class="meta" style="font-size:13px">${fin ? '끝까지 함께한 사람 중 한 명을 골라요. 서로 고른 커플만 공개돼요.' : p.done ? '미션을 마쳤어요. 이제 호감 표를 줄 차례예요.' : d.out ? '오늘 밤 남자 1명, 여자 1명이 여정을 마쳐요. 서로 표를 준 사람은 안전해요.' : '오늘 밤은 아무도 떠나지 않아요.'}</span></div>
+      <div class="two">${col(p.women, '여자')}${col(p.men, '남자')}</div>
+      <details class="tcard"><summary style="font-weight:700;cursor:pointer">시즌 규칙 다시 보기</summary>${svRules}</details>
+      <button data-sa="quit" class="meta" style="align-self:center;text-decoration:underline;padding:8px">시즌 그만두기</button></div>
+      <div class="foot">${fin ? `<button class="cta" data-sa="final">${ic('heart')}최종 선택하기</button>`
+      : p.done ? `<button class="cta" data-sa="vote">${ic('moon')}오늘 밤 호감 표 주기</button>`
+      : `<button class="cta ghost" data-sa="vote" style="flex:1">건너뛰기</button><button class="cta" data-sa="mission" style="flex:1.6">${ic('sparkles')}오늘의 미션 하기</button>`}</div>`;
+  }
+  if (p.step === 'mission') {
+    if (d.type === 'text') return `${head('오늘의 미션')}<div class="pbody">
+      ${big(esc(d.title), `${ic('users', 'style="width:15px;height:15px"')}답변은 이번 시즌 참가자에게만 보여요`)}
+      <textarea class="inp stx" id="sv-ans" maxlength="60" placeholder="한두 줄로 편하게 적어 주세요 (60자까지)">${esc(p.ans)}</textarea></div>
+      <div class="foot"><button class="cta" id="sv-go" data-sa="answer" ${p.ans.trim().length < 2 ? 'disabled' : ''}>답변 올리기</button></div>`;
+    if (d.type === 'talk') return `${head('오늘의 미션')}<div class="pbody">
+      ${big('오늘 10분 동안<br>누구와 이야기할까요?', `${lock}상대에게는 대화가 열렸다고만 알려요`)}
+      ${svOpp(p).map((o, i) => `<button class="pick ${p.tsel === i ? 'on' : ''}" data-st="${i}">${svAv(o, p, 52)}<span style="flex:1"><b>${esc(o.name)}</b><br><span class="meta">${esc(o.age)}세 · ${esc(o.intro)}</span></span><span class="ck">${ic('check')}</span></button>`).join('')}</div>
+      <div class="foot"><button class="cta" data-sa="talk" ${p.tsel == null ? 'disabled' : ''}>${ic('message-circle')}10분 대화 시작</button></div>`;
+    return `${head('오늘의 미션')}<div class="pbody" style="justify-content:center;align-items:center;text-align:center;gap:18px">
+      <div class="${p.rec === 1 ? 'beat' : ''}" style="color:var(--pk)">${ic('mic', 'style="width:48px;height:48px"')}</div>
+      <p style="margin:0;font-size:22px;font-weight:900">${p.rec === 1 ? '녹음하는 중…' : p.rec === 2 ? '녹음을 마쳤어요' : '목소리로 30초 인사를 남겨 주세요'}</p>
+      <p class="meta" style="margin:0">음성은 이번 시즌 이성 참가자만 들을 수 있어요.<br>프로토타입이라 실제로 녹음하지는 않아요.</p></div>
+      <div class="foot"><button class="cta" data-sa="rec">${p.rec === 1 ? '녹음 끝내기' : p.rec === 2 ? `${ic('send')}보내기` : `${ic('mic')}녹음 시작`}</button></div>`;
+  }
+  if (p.step === 'vote') {
+    const need = Math.min(2, p.cands.length);
+    const line = (o) => d.type === 'text' ? `“${esc(svAns(o, p.day))}”` : d.type === 'talk' && p.talk === o.name ? '오늘 10분 대화한 사람' : d.type === 'voice' ? '음성 메시지가 도착했어요' : esc(o.intro);
+    return `${head(`${p.day}일째 밤`)}<div class="pbody">
+      ${big(`오늘 마음이 간 사람<br>${need}명에게 호감 표를 주세요`, `${lock}누가 누구에게 줬는지, 몇 표인지 아무도 몰라요`)}
+      ${d.type === 'text' && p.done ? `<div class="quote"><span class="cap">내 답변</span><br>${esc(p.ans)}</div>` : ''}
+      ${p.cands.map((o, i) => `<button class="pick ${p.sel.includes(i) ? 'on' : ''}" data-sv="${i}">${svAv(o, p, 52)}<span style="flex:1"><b>${esc(o.name)}</b> <span class="meta" style="font-size:12px">${esc(o.age)}세</span><br><span class="meta">${line(o)}</span></span><span class="ck">${ic('check')}</span></button>`).join('')}</div>
+      <div class="foot"><button class="cta" data-sa="sendvote" ${p.sel.length === need ? '' : 'disabled'}>${ic('heart')}호감 표 보내기 (${p.sel.length}/${need})</button></div>`;
+  }
+  if (p.step === 'night') return `<div class="pbody" style="justify-content:center;align-items:center;text-align:center;gap:22px">
+    <div class="beat">${ic(p.waitIcon || 'moon')}</div><p style="margin:0;font-size:22px;font-weight:900">${esc(p.waitText || '모두의 표를 모으는 중…')}</p><p class="meta" style="margin:0">표 수는 누구에게도 공개되지 않아요</p></div>`;
+  if (p.step === 'lastword') return `${head(`${p.day}일째 밤`, 'noop', 'moon')}<div class="pbody">
+    ${big('오늘 밤, 여정이<br>여기서 끝날 수 있어요', '')}
+    <div class="note">${ic('life-buoy')}<span><b style="color:var(--ink)">마지막 한마디를 남겨 보세요.</b> 이성 참가자 중 한 명이라도 구제 표를 주면 하루 더 함께해요. 구제는 시즌에 한 번만 받을 수 있어요.</span></div>
+    <textarea class="inp stx" id="sv-ans" maxlength="60" placeholder="참가자들에게 전하고 싶은 말 (60자까지)">${esc(p.ans)}</textarea></div>
+    <div class="foot"><button class="cta ghost" data-sa="giveup" style="flex:1">그냥 인사할게요</button><button class="cta" id="sv-go" data-sa="lastword" style="flex:1.6" ${p.ans.trim().length < 2 ? 'disabled' : ''}>한마디 남기기</button></div>`;
+  if (p.step === 'rescue') { const L = p.cur.L; return `${head(`${p.day}일째 밤`, 'noop', 'moon')}<div class="pbody">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center">${svAv(L, p, 84)}<b style="font-size:20px">${esc(L.name)}님이<br>마지막 한마디를 남겼어요</b></div>
+    <div class="quote">${esc(SV_LAST[(L.name.length + p.day) % SV_LAST.length])}</div>
+    <div class="note">${ic('life-buoy')}<span>구제 표를 주면 ${esc(L.name)}님이 하루 더 함께해요. 누가 줬는지는 공개되지 않아요.</span></div></div>
+    <div class="foot"><button class="cta ghost" data-sa="norescue" style="flex:1">넘어가기</button><button class="cta" data-sa="rescue" style="flex:1.6">${ic('life-buoy')}구제 표 주기</button></div>`; }
+  if (p.step === 'result') { const r = p.res;
+    return `${head(`${p.day}일째 밤 결과`, 'noop', 'moon')}<div class="pbody">
+    ${!r.elim ? `<div class="tcard" style="background:var(--soft);border:0"><b style="font-size:20px">오늘은 아무도 떠나지 않아요</b><span class="meta">${p.day < 3 ? '처음 이틀은 서로 알아가는 시간이에요.' : '내일 밤에 다시 만나요.'}</span></div>` : ''}
+    ${r.saved.map((o) => `<div class="tcard" style="border-color:var(--pk)"><div style="display:flex;align-items:center;gap:12px">${svAv(o, p, 48)}<span><b>${o.me ? '구제 표를 받았어요!' : `${esc(o.name)}님이 구제 표를 받았어요`}</b><br><span class="meta" style="font-size:13px">하루 더 함께해요</span></span></div></div>`).join('')}
+    ${r.out.map((o) => `<div class="tcard"><div style="display:flex;align-items:center;gap:12px">${svAv(o, p, 48)}<span><b>${esc(o.name)}님의 이번 시즌 여정이 끝났어요</b><br><span class="meta" style="font-size:13px">다음 시즌 우선 참가권을 받았어요</span></span></div></div>`).join('')}
+    ${r.elim && r.stay ? `<div class="note">${ic('scale')}<span>${r.stay === 2 ? '오늘은 남녀 모두' : '한쪽은'} 표가 같거나 모두 안전해서 아무도 떠나지 않았어요.</span></div>` : ''}
+    <div class="tcard" style="background:var(--pks);border:0"><b style="display:flex;align-items:center;gap:6px;color:var(--pk)">${ic('heart', 'style="width:18px;height:18px;fill:var(--pk)"')}${r.mutual ? `오늘 나와 서로 표를 준 사람이 ${r.mutual}명 있어요` : '오늘은 서로 표를 준 사람이 없었어요'}</b><span class="meta" style="font-size:13px">${r.mutual ? '누구인지는 최종 선택이 끝나면 알 수 있어요.' : '내일 미션에서 먼저 다가가 보세요.'}</span></div>
+    <div class="note">${lock}<span>표 수와 순위는 누구에게도 보이지 않아요.</span></div></div>
+    <div class="foot"><button class="cta" data-sa="nextday">${p.day + 1}일째로 넘어가기${ic('chevron-right')}</button></div>`; }
+  if (p.step === 'out') return `${head('', 'close', 'x')}<div class="pbody" style="align-items:center;text-align:center;gap:18px;padding-top:28px">
+    <span class="av lg" style="background:var(--pks);color:var(--pk)">${ic('heart-handshake', 'style="width:40px;height:40px"')}</span>
+    <p style="margin:0;font-size:24px;font-weight:900;line-height:1.3">이번 시즌 여정이<br>여기서 끝났어요</p>
+    <p class="meta" style="margin:0">${p.day}일 동안 함께해 주셔서 고마워요.<br>표 수와 순위는 누구에게도 보이지 않아요.</p>
+    <div class="tcard" style="width:100%;text-align:left"><b style="display:flex;align-items:center;gap:6px">${ic('ticket', 'style="width:18px;height:18px;color:var(--pk)"')}다음 시즌 우선 참가권</b><span class="meta" style="font-size:13px">시즌 ${SV_NO + 1} 모집이 열리면 먼저 자리를 잡을 수 있어요. 새 사람들과 다시 시작해요.</span></div>
+    <div class="note" style="text-align:left">${ic('shield-check')}<span>다른 참가자에게는 “여정을 마쳤어요”라고만 보여요. 이유나 표 수는 나오지 않아요.</span></div>
+    ${p.demo ? '<p class="sample" style="padding:0">미리 보기 화면이에요.</p>' : ''}</div>
+    <div class="foot"><button class="cta ghost" data-act="close" style="flex:1">닫기</button><button class="cta" data-sa="reserve" style="flex:1.6">${ic('ticket')}시즌 ${SV_NO + 1} 예약하기</button></div>`;
+  if (p.step === 'final') return `${head('최종 선택')}<div class="pbody">
+    ${big('7일을 함께한 사람 중<br>한 명을 골라 주세요', `${lock}서로 고른 경우에만 공개돼요`)}
+    ${p.cands.map((o, i) => `<button class="pick ${p.fsel === i ? 'on' : ''}" data-sf="${i}">${svAv(o, p, 52)}<span style="flex:1"><b>${esc(o.name)}</b>${badges(o)}<br><span class="meta">${esc(o.age)}세 · ${esc(o.intro)}</span><br>${tempB(o.temp)}</span><span class="ck">${ic('check')}</span></button>`).join('')}
+    <button class="pick ${p.fsel === -1 ? 'on' : ''}" data-sf="-1"><span class="av" style="background:var(--soft);color:var(--sub);width:52px;height:52px">${ic('x')}</span><span style="flex:1"><b>고르지 않을게요</b><br><span class="meta">아무도 고르지 않아요</span></span><span class="ck">${ic('check')}</span></button></div>
+    <div class="foot"><button class="cta" data-sa="sendfinal" ${p.fsel == null ? 'disabled' : ''}>${ic('heart')}최종 선택 완료</button></div>`;
+  if (p.step === 'end') { const m = p.matched;
+    return `${head(`시즌 ${SV_NO} 결과`, 'close', 'x')}<div class="pbody">
+    ${m ? `<div class="shero" style="text-align:center;align-items:center;gap:14px"><b>7일 끝에 서로를 선택했어요!</b><div class="hearts"><span class="av lg" style="background:#fff;color:var(--pk)">${avIn(me)}</span><span>${ic('heart', 'style="width:34px;height:34px;fill:#fff"')}</span><span class="av lg" style="background:${p.partner.color}">${avIn(p.partner)}</span></div><b style="font-size:22px">${esc(me.name)} & ${esc(p.partner.name)}</b></div>`
+    : `<div class="tcard" style="background:var(--soft);border:0"><b style="font-size:20px">${p.fsel === -1 ? '이번 시즌은 고르지 않았어요' : '이번엔 엇갈렸어요'}</b><span class="meta">내가 누구를 골랐는지는 아무도 몰라요. 끝까지 함께해 주셔서 고마워요.</span></div>`}
+    <div><b>시즌 ${SV_NO}의 커플 ${p.couples.length}쌍</b>${p.couples.map((c) => `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)"><span class="av" style="background:${c[0].color}">${avIn(c[0])}</span><span class="av" style="background:${c[1].color};margin-left:-18px;border:2px solid var(--bg)">${avIn(c[1])}</span><span style="flex:1;font-weight:500">${esc(c[0].name)} & ${esc(c[1].name)}</span><span style="color:var(--pk)">${ic('heart')}</span></div>`).join('') || '<p class="meta">이번 시즌엔 커플이 없어요.</p>'}</div>
+    <div class="tcard"><b>7일 동안 나와 서로 표를 준 사람</b>${p.mutList.length ? p.mutList.map((o) => `<div class="svp">${svAv(o, p, 36)}<span style="flex:1"><b style="font-size:13px">${esc(o.name)}</b></span><span class="badge pk" style="margin:0">${o.mut}일</span></div>`).join('') : '<span class="meta" style="font-size:13px">이번 시즌에는 없었어요.</span>'}</div></div>
+    <div class="foot">${m ? `<button class="cta ghost" data-act="close" style="flex:1">닫기</button><button class="cta" data-sa="svchat" style="flex:1.6">${ic('message-circle')}대화 시작</button>`
+    : `<button class="cta ghost" data-act="close" style="flex:1">닫기</button><button class="cta" data-sa="reserve" style="flex:1.6">${ic('ticket')}시즌 ${SV_NO + 1} 예약하기</button>`}</div>`; }
+  return '';
+}
+function svWait(p, text, icon, ms, fn) { p.waitText = text; p.waitIcon = icon; svGo(p, 'night'); setTimeout(() => { if (S.page === p && p.step === 'night') fn(); }, ms); }
+function seasonNight(p) {
+  const me = svMe(p), A = { M: svAlive(p, 'M'), F: svAlive(p, 'F') }, all = [...A.M, ...A.F];
+  const votes = {}, got = {}, part = {};
+  all.forEach((s) => {
+    part[s.name] = s.me ? p.done : Math.random() < 0.85;
+    if (s.me) { votes[s.name] = p.sel.map((i) => p.cands[i].name); return; }
+    const pickedByMe = p.sel.some((i) => p.cands[i].name === s.name);
+    const pool = A[s.g === 'M' ? 'F' : 'M'].map((t) => ({ t, w: t.charm * (0.5 + Math.random()) * (t.me ? (p.done ? 1.5 : 0.9) * (p.talk === s.name ? 2 : 1) * (pickedByMe ? 1.4 : 1) : 1) })).sort((a, b) => b.w - a.w);
+    votes[s.name] = pool.slice(0, 2).map((x) => x.t.name);
+  });
+  all.forEach((s) => votes[s.name].forEach((n) => { got[n] = (got[n] || 0) + 1; }));
+  const safe = (s) => votes[s.name].some((n) => votes[n].includes(s.name));
+  let mutual = 0;
+  votes[me.name].forEach((n) => { if (votes[n].includes(me.name)) { mutual++; all.find((x) => x.name === n).mut++; } });
+  const res = { elim: SV_DAYS[p.day - 1].out, out: [], saved: [], mutual, stay: 0 };
+  p.queue = [];
+  if (res.elim) ['M', 'F'].forEach((G) => {
+    const c = A[G].filter((s) => !safe(s)); let L = null;
+    if (c.length && A[G].length > 2) {
+      const min = Math.min(...c.map((s) => got[s.name] || 0));
+      let low = c.filter((s) => (got[s.name] || 0) === min);
+      if (low.length > 1) { const lazy = low.filter((s) => !part[s.name]); if (lazy.length === 1) low = lazy; }
+      if (low.length === 1) L = low[0];
+    }
+    if (!L) { res.stay++; return; }
+    if (L.me) p.queue.unshift({ kind: 'me', L });
+    else if (L.g !== me.g && !L.saved) p.queue.push({ kind: 'opp', L });
+    else if (!L.saved && Math.random() < 0.35) { L.saved = true; res.saved.push(L); }
+    else { L.out = p.day; res.out.push(L); }
+  });
+  p.res = res; seasonNext(p);
+}
+function seasonNext(p) {
+  const q = p.queue.shift();
+  if (!q) return svGo(p, 'result');
+  p.cur = q; p.ans = '';
+  if (q.kind === 'me' && q.L.saved) return seasonOut(p);
+  svGo(p, q.kind === 'me' ? 'lastword' : 'rescue');
+}
+function seasonOut(p) {
+  svMe(p).out = p.day; S.season = null; S.me.pass = true;
+  const d = new Date(); S.history.unshift({ title: `나어때? 시즌 ${SV_NO}`, when: `${d.getMonth() + 1}월 ${d.getDate()}일`, matched: false, partner: '' }); save();
+  svGo(p, 'out');
+}
+function seasonFinal(p) {
+  const me = svMe(p), partner = p.fsel >= 0 ? p.cands[p.fsel] : null;
+  p.matched = !!partner && Math.random() < Math.min(0.9, 0.3 + 0.2 * partner.mut); p.partner = partner;
+  p.couples = []; if (p.matched) p.couples.push([me, partner]);
+  const same = svAlive(p, me.g).filter((x) => !x.me), others = p.cands.filter((o) => !(p.matched && o === partner));
+  if (same[0] && others[0] && Math.random() < 0.7) p.couples.push([same[0], others[0]]);
+  p.mutList = [...p.men, ...p.women].filter((o) => !o.me && o.mut > 0).sort((a, b) => b.mut - a.mut);
+  const d = new Date(); S.history.unshift({ title: `나어때? 시즌 ${SV_NO}`, when: `${d.getMonth() + 1}월 ${d.getDate()}일`, matched: p.matched, partner: partner?.name || '' }); save();
+  S.season = null; svGo(p, 'end');
+}
+function seasonAct(a) {
+  const p = S.page;
+  if (a === 'open') return openPage(S.season || { name: 'season', step: 'intro' });
+  if (!p || p.name !== 'season') return;
+  if (a === 'join') return needNick({ season: true });
+  if (a === 'demoout') return openPage({ name: 'season', step: 'out', day: 3, demo: true });
+  if (a === 'reserve') { S.me.pass = true; save(); toast(`시즌 ${SV_NO + 1} 모집이 열리면 먼저 알려 드릴게요`); return closePage(); }
+  if (a === 'quit') { S.season = null; toast('시즌에서 나왔어요'); return closePage(); }
+  if (a === 'mission') return svGo(p, 'mission');
+  if (a === 'answer') { if (p.ans.trim().length < 2) return; p.ans = p.ans.trim(); p.done = true; toast('답변을 올렸어요'); return seasonAct('vote'); }
+  if (a === 'talk') { if (p.tsel == null) return; p.talk = svOpp(p)[p.tsel].name; p.done = true; return svWait(p, `${p.talk}님과 이야기하는 중…`, 'message-circle', 1500, () => { toast('10분 대화를 마쳤어요'); seasonAct('vote'); }); }
+  if (a === 'rec') { if (p.rec < 2) { p.rec++; return drawPage(); } p.done = true; toast('음성 메시지를 보냈어요'); return seasonAct('vote'); }
+  if (a === 'vote') { p.cands = svOpp(p); p.sel = []; return svGo(p, 'vote'); }
+  if (a === 'sendvote') { if (p.sel.length !== Math.min(2, p.cands.length)) return; return svWait(p, '모두의 표를 모으는 중…', 'moon', 1600, () => seasonNight(p)); }
+  if (a === 'lastword' || a === 'giveup') {
+    if (a === 'giveup') return seasonOut(p);
+    if (p.ans.trim().length < 2) return;
+    return svWait(p, '참가자들이 한마디를 읽고 있어요…', 'life-buoy', 1800, () => {
+      if (Math.random() < 0.6) { const me = svMe(p); me.saved = true; p.res.saved.push(me); seasonNext(p); } else seasonOut(p);
+    });
+  }
+  if (a === 'rescue' || a === 'norescue') {
+    const L = p.cur.L;
+    if (a === 'rescue' || Math.random() < 0.3) { L.saved = true; p.res.saved.push(L); if (a === 'rescue') toast('구제 표를 줬어요'); }
+    else { L.out = p.day; p.res.out.push(L); }
+    return seasonNext(p);
+  }
+  if (a === 'nextday') { p.day++; p.done = false; p.ans = ''; p.sel = []; p.tsel = null; p.talk = null; p.rec = 0; return svGo(p, 'day'); }
+  if (a === 'final') { p.cands = svOpp(p); p.fsel = null; return svGo(p, 'final'); }
+  if (a === 'sendfinal') { if (p.fsel == null) return; return svWait(p, '모두의 마지막 선택을 모으는 중…', 'heart', 1800, () => seasonFinal(p)); }
+  if (a === 'svchat') {
+    const o = p.partner; let i = S.chats.findIndex((c) => c.name === o.name);
+    if (i < 0) { S.chats.unshift({ name: o.name, color: o.color, photo: o.photo, room: `나어때? 시즌 ${SV_NO}`, msgs: [{ me: false, t: '7일 동안 즐거웠어요. 저도 골랐어요 :)' }] }); i = 0; save(); }
+    return openPage({ name: 'chat', i });
+  }
+}
+
 /* ---------- 이벤트 ---------- */
 function findRoom(code) { return S.rooms.find((r) => r.code === code.toUpperCase()); }
 function needNick(next, apply = false) {
@@ -989,8 +1242,12 @@ function keyIn(k) {
   }, 200);
 }
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-tab],[data-filter],[data-room],[data-act],[data-step],[data-pl],[data-age],[data-key],[data-g],[data-sel],[data-chat],[data-place],[data-open],[data-half],[data-fr],[data-acc],[data-rej],[data-view],[data-scope],[data-rg],[data-rp],[data-rv],[data-why],[data-heart],[data-vg],[data-login],[data-prof]'); if (!t || t.disabled) return;
+  const t = e.target.closest('[data-tab],[data-filter],[data-room],[data-act],[data-step],[data-pl],[data-age],[data-key],[data-g],[data-sel],[data-chat],[data-place],[data-open],[data-half],[data-fr],[data-acc],[data-rej],[data-view],[data-scope],[data-rg],[data-rp],[data-rv],[data-why],[data-heart],[data-vg],[data-login],[data-prof],[data-sa],[data-sv],[data-st],[data-sf]'); if (!t || t.disabled) return;
   const d = t.dataset, p = S.page;
+  if (d.sa) return seasonAct(d.sa);
+  if (d.sv !== undefined) { const i = +d.sv, need = Math.min(2, p.cands.length); if (p.sel.includes(i)) p.sel = p.sel.filter((x) => x !== i); else if (p.sel.length < need) p.sel.push(i); else return toast(`${need}명까지 고를 수 있어요`); return drawPage(); }
+  if (d.st !== undefined) { p.tsel = +d.st; return drawPage(); }
+  if (d.sf !== undefined) { p.fsel = +d.sf; return drawPage(); }
   if (d.act === 'addphoto') { if (S.photos.length >= MAXPH) return toast(`사진은 ${MAXPH}장까지 올릴 수 있어요`); picker.click(); }
   else if (d.view !== undefined) { if (S.photos.length) openViewer(+d.view); }
   else if (d.scope) { S.me.scope = d.scope; save(); renderView(); }
@@ -1101,7 +1358,7 @@ document.addEventListener('click', (e) => {
       if (s.apply) {
         const ap = { name: 'applied', room: s.next.room, friends: s.friends, state: 'wait' }; openPage(ap);
         setTimeout(() => { if (S.page !== ap) return; if (Math.random() < 0.85) { toast('참여가 수락됐어요!'); enterLobby(ap.room, false, ap.friends); } else { ap.state = 'no'; drawPage(); } }, 2600);
-      } else if (s.next) enterLobby(s.next.room, s.next.host); else renderView(); }
+      } else if (s.next?.season) seasonStart(); else if (s.next) enterLobby(s.next.room, s.next.host); else renderView(); }
     else if (a === 'editme') needNick(null);
     else if (a === 'copy') { const txt = p.room.open ? `[미팅방] ${roomName(p.room)} (${ageTxt(p.room.a1, p.room.a2)})\n앱에서 코드 ${p.room.code} 검색 후 참여 신청해 줘!` : `[미팅방] ${roomName(p.room)} (${ageTxt(p.room.a1, p.room.a2)})\n방 코드 ${p.room.code} / 비번 ${p.room.pw}`; const fb = () => toast(p.room.open ? `초대 코드 ${p.room.code}` : `코드 ${p.room.code} · 비번 ${p.room.pw}`); try { navigator.clipboard.writeText(txt).then(() => toast('초대 문구를 복사했어요'), fb); } catch (err) { fb(); } }
     else if (a === 'startpick') startPick(p);
@@ -1121,6 +1378,7 @@ document.addEventListener('input', (e) => {
   if (id === 'f-title') { p.title = v; refreshCreate(); }
   if (id === 'f-a1' || id === 'f-a2') { p[id === 'f-a1' ? 'a1' : 'a2'] = +v || 0; refreshCreate(); document.querySelectorAll('[data-age]').forEach((b) => b.classList.toggle('on', b.dataset.age === `${p.a1}-${p.a2}`)); }
   if (id === 'f-pw') { e.target.value = v.replace(/\D/g, '').slice(0, 4); p.pw = e.target.value; refreshCreate(); }
+  if (id === 'sv-ans') { p.ans = v; const b = $('#sv-go'); if (b) b.disabled = v.trim().length < 2; }
   if (id === 'nickin') { S.sheet.nick = v; updateNick(); }
   if (id === 'agein') { S.sheet.age = v.replace(/\D/g, '').slice(0, 2); updateNick(); }
   if (id === 'introin') S.sheet.intro = v;
